@@ -1,6 +1,10 @@
+import asyncio
 import logging
+from asyncio.tasks import Task
 
-from pyrogram import Client
+from pyrogram import Client, compose
+from pyrogram.enums import ParseMode
+from pyrogram.types import Message
 
 from .types import FearBot, FearUser
 from .utils.createInstance import create_bot, create_user
@@ -22,6 +26,9 @@ class FearClient:
 
         self.startup: bool = True
 
+        self.restart_message: Message | None = None
+        self.restart_task: Task | None = None
+
         self._user: FearUser
         self._bot: FearBot
 
@@ -34,19 +41,59 @@ class FearClient:
         log.info("Setting up the user Telegram client")
 
         self._user = create_user(self)
-        await self._user.start(use_qr=True)
 
+        if not self.restart_message:
+            await self._user.start(use_qr=True)
+
+            try:
+                log.info("Requesting the linked bot token from BotFather")
+                self.bot_token = await self._user.get_bot_token()
+
+                self._bot = create_bot(self)
+
+                log.info("Setting up the linked bot client")
+
+                async with self._bot:
+                    try:
+                        await self._user.setup_bot_settings(self._bot)
+                    except asyncio.CancelledError:
+                        pass
+
+            finally:
+                await self._user.stop()
+                self.startup = False
+
+    async def start(self) -> None:
+        await self.setup()
+
+        # await self.module_loader.load_all(self)
+
+        log.info("Starting Telegram clients")
         try:
-            log.info("Requesting the linked bot token from BotFather")
-            self.bot_token = await self._user.get_bot_token()
-
-            self._bot = create_bot(self)
-
-            log.info("Setting up the linked bot client")
-
-            async with self._bot:
-                await self._user.setup_bot_settings(self._bot)
-
+            await compose(self.clients)
+        except Exception:
+            log.exception("Telegram clients stopped with an error")
+            raise
         finally:
-            await self._user.stop()
-            self.startup = False
+            log.info("Fear has stopped")
+
+    async def _scheduled_restart(self):
+
+        await asyncio.gather(
+            *(client.stop(block=True, clear_handlers=True) for client in self.clients)
+        )
+
+        await asyncio.gather(*(client.start() for client in self.clients))
+
+        if self.restart_message:
+            await self.restart_message.edit(
+                "**FearClient** reloaded.", parse_mode=ParseMode.MARKDOWN
+            )
+            self.restart_message = None
+
+    def _create_restart_task(self):
+        if self.restart_task is None or self.restart_task.done():
+            self.restart_task = asyncio.create_task(self._scheduled_restart())
+
+    def restart(self) -> None:
+        asyncio.get_running_loop().call_soon(self._create_restart_task)

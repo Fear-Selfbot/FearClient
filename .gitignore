@@ -6,8 +6,16 @@ dist/
 wheels/
 *.egg-info
 
+# Pytest generated files
+.pytest_cache
+
 # Virtual environments
 .venv
-.env
 
+# Data files
+.env
 .data/
+
+# Test files
+
+fearModule/

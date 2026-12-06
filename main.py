@@ -2,11 +2,8 @@ import asyncio
 import logging
 
 from kurigram_utils import install_event_loop
-from pyrogram import compose
 
 from config import config
-
-# from src.client.main import FearCore
 
 # Install custom asyncio event loop
 install_event_loop()
@@ -27,20 +24,7 @@ async def main():
         password=config.PASSWORD,
     )
 
-    try:
-        await client.setup()
-    except Exception:
-        log.exception("Fear client setup failed")
-        raise
-
-    log.info("Starting Telegram clients")
-    try:
-        await compose(client.clients)
-    except Exception:
-        log.exception("Telegram clients stopped with an error")
-        raise
-    finally:
-        log.info("Fear has stopped")
+    await client.start()
 
 
 if __name__ == "__main__":

@@ -13,4 +13,5 @@ async def on_start(client: FearUser):
 
     log.info("FearUser started!")
 
-    await client.send_message("me", "FearUser started!")
+    if not client.fear.restart_message:
+        await client.send_message("me", "FearUser started!")
