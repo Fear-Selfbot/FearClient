@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
-from pyrogram import Client
+from fearModule.types import FearBot as FearBotInterface
+from fearModule.types import FearUser as FearUserInterface
 
 from .mixins.user import UserMethods
 
@@ -8,7 +9,7 @@ if TYPE_CHECKING:
     from .client import FearClient
 
 
-class FearUser(UserMethods):
+class FearUser(UserMethods, FearUserInterface):
     """Self user instance for Fear Client"""
 
     def __init__(self, client: FearClient, **kwargs):
@@ -16,7 +17,7 @@ class FearUser(UserMethods):
         super().__init__(**kwargs)
 
 
-class FearBot(Client):
+class FearBot(FearBotInterface):
     """Bot instance for Fear Client"""
 
     def __init__(self, client: FearClient, owner_id: int, **kwargs):

@@ -6,13 +6,16 @@ from pyrogram import Client, compose
 from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
-from .types import FearBot, FearUser
+from config import config
+from fearModule.client import FearClient as BaseFearClient
+from src.loader.loader import ModuleLoader
+
 from .utils.createInstance import create_bot, create_user
 
 log = logging.getLogger(__name__)
 
 
-class FearClient:
+class FearClient(BaseFearClient):
     def __init__(
         self, name: str, api_id: int, api_hash: str, phone: str, password: str
     ) -> None:
@@ -29,8 +32,7 @@ class FearClient:
         self.restart_message: Message | None = None
         self.restart_task: Task | None = None
 
-        self._user: FearUser
-        self._bot: FearBot
+        self.loader = ModuleLoader(config.MODULES_DIR)
 
     @property
     def clients(self) -> list[Client]:
@@ -63,10 +65,10 @@ class FearClient:
                 await self._user.stop()
                 self.startup = False
 
+        self.loader.load_in_client(self)
+
     async def start(self) -> None:
         await self.setup()
-
-        # await self.module_loader.load_all(self)
 
         log.info("Starting Telegram clients")
         try:
@@ -83,11 +85,14 @@ class FearClient:
             *(client.stop(block=True, clear_handlers=True) for client in self.clients)
         )
 
+        self.loader.load_in_client(self)
+
         await asyncio.gather(*(client.start() for client in self.clients))
 
         if self.restart_message:
             await self.restart_message.edit(
-                "**FearClient** reloaded.", parse_mode=ParseMode.MARKDOWN
+                f"**FearClient** reloaded. Loaded **{len(self.loader.modules)}** modules.",
+                parse_mode=ParseMode.MARKDOWN,
             )
             self.restart_message = None
 

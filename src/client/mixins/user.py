@@ -1,12 +1,14 @@
 from pyrogram import Client
 from pyrogram.types import Message
 
+from fearModule.mixins.user import UserMethods as UserMethodsInterface
+
 from ..utils.botFather import BotFather
 from ..utils.botSetup import BotSetup
 from ..utils.waiter import MessageWaiter, WaitMessage
 
 
-class UserMethods(Client):
+class UserMethods(UserMethodsInterface):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
