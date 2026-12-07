@@ -1,7 +1,7 @@
 from fearModule.client import FearClient
 from fearModule.module import Module
 
-from .handlers import help, reload
+from .handlers import fur, help, reload
 
 
 class System(Module):
@@ -14,7 +14,9 @@ class System(Module):
 
     def on_load(self) -> None:
         help.user = self.client._user
-        self.add_commands([help.command, help.botCommand(), reload.command])
+        self.add_commands(
+            [help.command, help.botCommand(), reload.command, *fur.commands]
+        )
 
     def on_unload(self) -> None:
         pass
