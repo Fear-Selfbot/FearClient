@@ -34,5 +34,8 @@ if __name__ == "__main__":
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
+    # Remove pyrogram INFO & DEBUG logging
+    logging.getLogger("pyrogram").setLevel(logging.WARNING)
+
     loop = asyncio.new_event_loop()
     loop.run_until_complete(main())

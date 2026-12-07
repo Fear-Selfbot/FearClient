@@ -10,7 +10,10 @@ async def on_start(client: FearBot):
     if client.fear.startup:
         return
 
-    log.info("FearBot started!")
-
     if client.owner_id:
-        await client.send_message(client.owner_id, "FearBot started!")
+        if not client.fear.restart_message:
+            log.info("FearBot started!")
+            await client.send_message(client.owner_id, "FearBot started!")
+        else:
+            log.info("FearBot reloaded!")
+            await client.send_message(client.owner_id, "FearBot reloaded!")

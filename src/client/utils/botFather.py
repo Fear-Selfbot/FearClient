@@ -3,6 +3,8 @@ import re
 from pyrogram import Client
 from pyrogram.types import Message
 
+from src.client.utils.botCache import BotTokenCache
+
 from .waiter import MessageWaiter
 
 BOTFATHER = "BotFather"
@@ -19,6 +21,7 @@ class BotFather:
     def __init__(self, client: Client, waiter: MessageWaiter):
         self.client = client
         self.waiter = waiter
+        self.cache = BotTokenCache(client.name)
 
     @property
     def botname(self) -> str:
@@ -91,8 +94,13 @@ class BotFather:
 
         return match.group(0)
 
-    async def get_token(self) -> str:
+    async def get_token(self) -> tuple[str, bool]:
         created_bot = False
+
+        cached_token = self.cache.get()
+
+        if cached_token is not None:
+            return cached_token, True
 
         for _ in range(BOTFATHER_ATTEMPTS):
             replies: list[Message] = []
@@ -141,7 +149,9 @@ class BotFather:
                     created_bot = True
                     continue
 
-                return self.parse_token(selection)
+                token = self.parse_token(selection)
+                self.cache.set(token)
+                return token, False
 
             finally:
                 await self._cleanup(replies)

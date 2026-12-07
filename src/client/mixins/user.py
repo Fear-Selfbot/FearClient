@@ -41,7 +41,7 @@ class UserMethods(UserMethodsInterface):
             timeout,
         )
 
-    async def get_bot_token(self) -> str:
+    async def get_bot_token(self) -> tuple[str, bool]:
         if self.is_connected:
             return await self.botfather.get_token()
 

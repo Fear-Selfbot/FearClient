@@ -49,17 +49,20 @@ class FearClient(BaseFearClient):
 
             try:
                 log.info("Requesting the linked bot token from BotFather")
-                self.bot_token = await self._user.get_bot_token()
+                self.bot_token, is_cached = await self._user.get_bot_token()
 
                 self._bot = create_bot(self)
 
-                log.info("Setting up the linked bot client")
+                if not is_cached:
+                    log.info("Setting up the linked bot client")
 
-                async with self._bot:
-                    try:
-                        await self._user.setup_bot_settings(self._bot)
-                    except asyncio.CancelledError:
-                        pass
+                    async with self._bot:
+                        try:
+                            await self._user.setup_bot_settings(self._bot)
+                        except asyncio.CancelledError:
+                            pass
+                else:
+                    log.info("Setting up skipped. Token & bot settings cached.")
 
             finally:
                 await self._user.stop()

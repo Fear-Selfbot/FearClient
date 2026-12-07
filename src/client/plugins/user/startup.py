@@ -13,11 +13,12 @@ async def on_start(client: FearUser):
     if client.fear.startup:
         return
 
-    log.info("FearUser started!")
-
     if not client.fear.restart_message:
+        log.info("FearUser started!")
         await client.send_message(
             "me",
             f"**FearUser** started! Loaded **{len(client.fear.loader.modules)}** modules.",
             parse_mode=ParseMode.MARKDOWN,
         )
+    else:
+        log.info("FearUser reloaded!")
