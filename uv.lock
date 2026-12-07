@@ -40,7 +40,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fearmodule", git = "https://github.com/Fear-Selfbot/fearModule.git?rev=v0.1.0" },
+    { name = "fearmodule", git = "https://github.com/Fear-Selfbot/fearModule.git?rev=v0.2.0" },
     { name = "kurigram", extras = ["fast"], specifier = ">=2.2.28" },
     { name = "kurigram-utils", git = "https://github.com/Keva1z/kurigram-utils" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
@@ -53,8 +53,8 @@ dev = [{ name = "pytest-asyncio", specifier = ">=1.5.0" }]
 
 [[package]]
 name = "fearmodule"
-version = "1.0.0"
-source = { git = "https://github.com/Fear-Selfbot/fearModule.git?rev=v0.1.0#1d9519a61e50edfafb108d316c2d2dff015c5f4d" }
+version = "0.2.0"
+source = { git = "https://github.com/Fear-Selfbot/fearModule.git?rev=v0.2.0#a15574e320c1dcb1c97c4b708252be85108e8524" }
 dependencies = [
     { name = "kurigram", extra = ["fast"] },
 ]
