@@ -1,12 +1,11 @@
 import logging
 
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
-from pyrogram.types import Message
-
 from fearModule.command import Command
 from fearModule.module import Module
 from fearModule.types import ClientType
+from pyrogram import Client, filters
+from pyrogram.handlers import MessageHandler
+from pyrogram.types import Message
 
 log = logging.getLogger(__name__)
 

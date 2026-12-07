@@ -1,9 +1,8 @@
+from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
-
-from fearModule import ClientType, Command, Module
 
 
 async def test_handler(client: Client, message: Message) -> None:

@@ -1,8 +1,7 @@
+from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters, types
 from pyrogram.handlers import BusinessMessageHandler, CallbackQueryHandler
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-
-from fearModule import ClientType, Command, Module
 
 kb = InlineKeyboardMarkup(
     [
