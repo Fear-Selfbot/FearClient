@@ -1,7 +1,6 @@
+from fearModule.mixins.user import UserMethods as UserMethodsInterface
 from pyrogram import Client
 from pyrogram.types import Message
-
-from fearModule.mixins.user import UserMethods as UserMethodsInterface
 
 from ..utils.botFather import BotFather
 from ..utils.botSetup import BotSetup

@@ -2,12 +2,12 @@ import asyncio
 import logging
 from asyncio.tasks import Task
 
+from fearModule.client import FearClient as BaseFearClient
 from pyrogram import Client, compose
 from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from config import config
-from fearModule.client import FearClient as BaseFearClient
 from src.loader.loader import ModuleLoader
 
 from .utils.createInstance import create_bot, create_user

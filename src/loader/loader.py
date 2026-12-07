@@ -4,12 +4,11 @@ import logging
 import sys
 from pathlib import Path
 
-from pyrogram import Client
-from pyrogram.handlers import Handler
-
 from fearModule import Module
 from fearModule.client import FearClient
 from fearModule.loader.loader import ModuleLoader as ModuleLoaderInterface
+from pyrogram import Client
+from pyrogram.handlers import Handler
 
 log = logging.getLogger(__name__)
 

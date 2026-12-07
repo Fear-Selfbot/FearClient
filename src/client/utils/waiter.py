@@ -1,14 +1,12 @@
 import asyncio
 import logging
 
-from pyrogram.types import Message
-
 from fearModule.types import WaitMessage
+from pyrogram.types import Message
 
 log = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30
-
 
 
 class MessageWaiter:
