@@ -12,25 +12,59 @@ from .common import get_args, restart_after_message
 
 async def install_handler(client: Client, message: Message) -> None:
     fear_client = cast(Any, Module.castUser(client).fear)
+    manager = fear_client.module_manager
     args = get_args(message)
 
     if len(args) != 1:
-        await message.edit("Использование: `.fins <module_id>`")
+        await message.edit("Использование: .fins <module_id[@version|@latest]>")
         return
 
-    module_id = args[0].lower()
+    target = args[0].lower()
+
+    if target.count("@") > 1:
+        await message.edit("Использование: .fins <module_id[@version|@latest]>")
+        return
+
+    module_id, separator, requested_version = target.partition("@")
+    version = requested_version if separator else None
+
+    if not module_id or (separator and not version):
+        await message.edit("Использование: .fins <module_id[@version|@latest]>")
+        return
+
+    if version == "latest":
+        version = None
+
+    async def report_progress(stage: str) -> None:
+        await message.edit(
+            f"**Установка {module_id}**\n\n"
+            f"⏳ {stage}..."
+        )
 
     try:
-        await fear_client.module_manager.refresh()
-        version = await fear_client.module_manager.install(module_id)
+        await message.edit(
+            f"**Установка {module_id}**\n\n"
+            "⏳ Обновление реестра FUR..."
+        )
+        await manager.refresh()
+        installed_version = await manager.install(
+            module_id,
+            version=version,
+            progress=report_progress,
+        )
     except ModuleInstallError as exc:
-        await message.edit(f"Не удалось установить `{module_id}`:\n{exc}")
+        await message.edit(
+            f"**Не удалось установить {module_id}**\n\n"
+            f"❌ {exc}"
+        )
         return
 
     await restart_after_message(
         client,
         message,
-        f"Модуль `{module_id}@{version}` установлен. Перезапускаю FearClient...",
+        f"**Установка завершена**\n\n"
+        f"Модуль {module_id}@{installed_version} установлен. "
+        "Перезапускаю FearClient...",
     )
 
 
