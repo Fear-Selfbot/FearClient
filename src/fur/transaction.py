@@ -17,6 +17,7 @@ DependencyInstaller = Callable[
     [str, Path, Path],
     Awaitable[None],
 ]
+ProgressCallback = Callable[[str], Awaitable[None]]
 
 
 class ModuleTransaction:
@@ -36,6 +37,7 @@ class ModuleTransaction:
         package: Package,
         archive_path: Path,
         install_dependencies: DependencyInstaller,
+        progress: ProgressCallback | None = None,
     ) -> str:
         """Install a module that is not currently installed."""
         return await self._apply(
@@ -43,6 +45,7 @@ class ModuleTransaction:
             archive_path=archive_path,
             install_dependencies=install_dependencies,
             expected_previous_version=None,
+            progress=progress,
         )
 
     async def update(
@@ -50,6 +53,7 @@ class ModuleTransaction:
         package: Package,
         archive_path: Path,
         install_dependencies: DependencyInstaller,
+        progress: ProgressCallback | None = None,
     ) -> str:
         """Install a new version while preserving the previous version."""
         previous_version = self.storage.get_installed_version(package.id)
@@ -69,8 +73,21 @@ class ModuleTransaction:
             archive_path=archive_path,
             install_dependencies=install_dependencies,
             expected_previous_version=previous_version,
+            progress=progress,
         )
 
+    async def _report_progress(
+        self,
+        progress: ProgressCallback | None,
+        stage: str,
+    ) -> None:
+        if progress is None:
+            return
+
+        try:
+            await progress(stage)
+        except Exception:
+            log.exception("Failed to report FUR installation progress")
 
     async def _apply(
         self,
@@ -78,6 +95,7 @@ class ModuleTransaction:
         archive_path: Path,
         install_dependencies: DependencyInstaller,
         expected_previous_version: str | None,
+        progress: ProgressCallback | None,
     ) -> str:
         async with self._lock:
             current_version = self.storage.get_installed_version(package.id)
@@ -113,8 +131,8 @@ class ModuleTransaction:
             dependencies_created = False
 
             try:
-                # Extraction runs in a thread. Shield prevents cancellation
-                # from abandoning an extraction that is still writing files.
+                await self._report_progress(progress, "Проверка архива и распаковка")
+
                 extraction_task = asyncio.create_task(
                     asyncio.to_thread(
                         self.archive.extract,
@@ -142,6 +160,8 @@ class ModuleTransaction:
                     exist_ok=True,
                 )
 
+                await self._report_progress(progress, "Установка зависимостей")
+
                 await install_dependencies(
                     package.id,
                     module_dir,
@@ -156,6 +176,7 @@ class ModuleTransaction:
                         f"environment: {dependency_dir}"
                     )
 
+                await self._report_progress(progress, "Активация модуля")
                 self.storage.activate(
                     package.id,
                     package.version,
@@ -192,7 +213,6 @@ class ModuleTransaction:
             )
 
             return package.version
-
 
     async def _rollback(
         self,
