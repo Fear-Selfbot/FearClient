@@ -17,39 +17,38 @@ async def _update_handler(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = (
-        Module.castBot(client) if is_bot else Module.castUser(client)
-    )
+    fear_client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = cast(Any, fear_client.fear).module_manager
     args = get_args(message)
     prefix = "/" if is_bot else "."
 
     if len(args) > 1:
-        await message.edit(f"Использование: `{prefix}fupd [module_id]`")
+        error = f"Использование: `{prefix}fupd [module_id]`"
+        await message.reply_text(error) if is_bot else await message.edit(error)
         return
 
     try:
         await manager.refresh()
     except ModuleInstallError as exc:
-        await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
+        error = f"Не удалось получить реестр FUR:\n{exc}"
+        await message.reply_text(error) if is_bot else await message.edit(error)
         return
 
     installed = manager.installed()
     targets = [args[0].lower()] if args else sorted(installed)
     if not targets:
-        await message.edit("Нет установленных модулей для обновления.")
+        text = "Нет установленных модулей для обновления."
+        await message.reply_text(text) if is_bot else await message.edit(text)
         return
 
     updated: list[str] = []
     unchanged: list[str] = []
     failed: list[str] = []
-
     for module_id in targets:
         previous_version = installed.get(module_id)
         if previous_version is None:
             failed.append(f"{module_id}: не установлен")
             continue
-
         try:
             version = await manager.update(module_id)
         except ModuleNotInstalledError:
@@ -73,11 +72,13 @@ async def _update_handler(
     if updated:
         text = "\n".join(lines) + "\n\nПерезапускаю FearClient..."
         if is_bot:
-            await restart_after_bot_message(client, message, text)
+            status = await message.reply_text(text)
+            await restart_after_bot_message(client, status, text)
         else:
             await restart_after_message(client, message, text)
     else:
-        await message.edit("\n".join(lines))
+        text = "\n".join(lines)
+        await message.reply_text(text) if is_bot else await message.edit(text)
 
 
 async def update_handler(client: Client, message: Message) -> None:
