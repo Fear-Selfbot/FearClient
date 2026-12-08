@@ -41,27 +41,48 @@ class ModuleLoader(ModuleLoaderInterface):
         self.modules: list[Module] = []
         self._loaded_modules: list[Module] = []
         self._loaded_import_names: set[str] = set()
+        self._loaded_module_dirs: set[Path] = set()
         self._generation = 0
 
     def load(self, client: FearClient) -> list[Module]:
         """Load all module sources and return their instances."""
-        modules, import_names = self._load_modules(client)
+        modules, import_names, module_dirs = self._load_modules(client)
         self.modules = modules
         self._loaded_modules = modules
         self._loaded_import_names = import_names
+        self._loaded_module_dirs = module_dirs
         return modules
 
     def _load_modules(
         self,
         client: FearClient,
-    ) -> tuple[list[Module], set[str]]:
+    ) -> tuple[list[Module], set[str], set[Path]]:
         modules: list[Module] = []
         import_names: set[str] = set()
+        module_dirs: set[Path] = set()
         self._generation += 1
         generation = self._generation
 
         try:
             self._prepare_dependency_paths()
+
+            installed = (
+                self.module_manager.installed()
+                if self.module_manager is not None
+                else {}
+            )
+            if self.module_manager is not None:
+                module_dirs = {
+                    self.module_manager.storage.get_module_dir(
+                        module_id,
+                        version,
+                    ).resolve()
+                    for module_id, version in installed.items()
+                }
+
+            self._purge_local_module_imports(
+                self._loaded_module_dirs | module_dirs
+            )
 
             for main_file in sorted(self.modules_path.glob("*/main.py")):
                 module_id = main_file.parent.name
@@ -77,9 +98,7 @@ class ModuleLoader(ModuleLoaderInterface):
                 modules.extend(self._instantiate_modules(imported, client))
 
             if self.module_manager is not None:
-                for module_id, version in sorted(
-                    self.module_manager.installed().items()
-                ):
+                for module_id, version in sorted(installed.items()):
                     module_dir = self.module_manager.storage.get_module_dir(
                         module_id,
                         version,
@@ -121,11 +140,12 @@ class ModuleLoader(ModuleLoaderInterface):
                     imported = self._import_fur_module(
                         import_name,
                         entrypoint,
+                        module_dir,
                     )
                     import_names.add(import_name)
                     modules.extend(self._instantiate_modules(imported, client))
 
-            return modules, import_names
+            return modules, import_names, module_dirs
 
         except Exception:
             self._unload_instances(modules)
@@ -194,6 +214,33 @@ class ModuleLoader(ModuleLoaderInterface):
 
         importlib.invalidate_caches()
 
+    @classmethod
+    def _purge_local_module_imports(cls, module_roots: set[Path]) -> None:
+        if not module_roots:
+            return
+
+        for name, imported in tuple(sys.modules.items()):
+            if name.startswith("fear_fur_"):
+                continue
+
+            imported_paths: list[Path] = []
+            file_path = getattr(imported, "__file__", None)
+            if file_path:
+                imported_paths.append(Path(file_path))
+
+            package_path = getattr(imported, "__path__", None)
+            if package_path:
+                imported_paths.extend(Path(value) for value in package_path)
+
+            if any(
+                cls._is_relative_to(path, root)
+                for path in imported_paths
+                for root in module_roots
+            ):
+                del sys.modules[name]
+
+        importlib.invalidate_caches()
+
     @staticmethod
     def _is_relative_to(path: Path, parent: Path) -> bool:
         try:
@@ -214,6 +261,7 @@ class ModuleLoader(ModuleLoaderInterface):
     def _import_fur_module(
         import_name: str,
         entrypoint: Path,
+        module_root: Path | None = None,
     ) -> ModuleType:
         spec = importlib.util.spec_from_file_location(
             import_name,
@@ -229,11 +277,19 @@ class ModuleLoader(ModuleLoaderInterface):
         imported.__path__ = [str(entrypoint.parent)]  # type: ignore[attr-defined]
         sys.modules[import_name] = imported
 
+        search_path = str(module_root or entrypoint.parent)
+        sys.path.insert(0, search_path)
+
         try:
             spec.loader.exec_module(imported)
         except Exception:
             ModuleLoader._purge_imports(import_name)
             raise
+        finally:
+            try:
+                sys.path.remove(search_path)
+            except ValueError:
+                pass
 
         return imported
 
@@ -345,7 +401,7 @@ class ModuleLoader(ModuleLoaderInterface):
         clients_connected = any(client.is_connected for client in fearClient.clients)
 
         try:
-            loaded, import_names = self._load_modules(fearClient)
+            loaded, import_names, module_dirs = self._load_modules(fearClient)
         except Exception:
             if previous and not clients_connected:
                 self._add_module_handlers(fearClient, previous)
@@ -371,5 +427,6 @@ class ModuleLoader(ModuleLoaderInterface):
         self.modules = loaded
         self._loaded_modules = loaded
         self._loaded_import_names = import_names
+        self._loaded_module_dirs = module_dirs
 
         log.info("Loaded %d modules", len(loaded))
