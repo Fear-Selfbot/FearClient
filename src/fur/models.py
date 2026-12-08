@@ -1,13 +1,16 @@
 
+from __future__ import annotations
+
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-_MODULE_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
-_VERSION_PATTERN = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$"
-_SHA256_PATTERN = r"^[a-f0-9]{64}$"
+_MODULE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+_SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +40,7 @@ class ModuleVersion(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     archive: str
-    sha256: str = Field(pattern=_SHA256_PATTERN)
+    sha256: str = Field(pattern=_SHA256_PATTERN.pattern)
 
 
 class ModuleEntry(BaseModel):
@@ -48,11 +51,14 @@ class ModuleEntry(BaseModel):
 
     @model_validator(mode="after")
     def validate_versions(self) -> Self:
+        if not self.versions:
+            raise ValueError("Module must have at least one version")
+
         if self.latest not in self.versions:
             raise ValueError("Latest version does not exist in versions")
 
         for version in self.versions:
-            if not __import__("re").fullmatch(_VERSION_PATTERN, version):
+            if not _VERSION_PATTERN.fullmatch(version):
                 raise ValueError(f"Invalid module version: {version}")
 
         return self
@@ -66,10 +72,8 @@ class Registry(BaseModel):
 
     @model_validator(mode="after")
     def validate_modules(self) -> Self:
-        import re
-
         for module_id, module in self.modules.items():
-            if not re.fullmatch(_MODULE_ID_PATTERN, module_id):
+            if not _MODULE_ID_PATTERN.fullmatch(module_id):
                 raise ValueError(f"Invalid module ID: {module_id}")
 
             for version, release in module.versions.items():
