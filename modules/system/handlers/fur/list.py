@@ -133,11 +133,11 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
     manager = fear_client.module_manager
     data = callback.data or ""
 
-    if data == "b":
-        if callback.message is None:
-            await callback.answer("Сообщение недоступно.", show_alert=True)
-            return
-
+    if (
+        data == "b"
+        and callback.message is not None
+        and (callback.message.text or "").startswith("Модуль: ")
+    ):
         await _show_modules(callback.message, manager)
         await callback.answer()
         return
