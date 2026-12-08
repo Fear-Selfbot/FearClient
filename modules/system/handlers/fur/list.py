@@ -36,6 +36,7 @@ def _modules_keyboard(manager: ModuleManager) -> InlineKeyboardMarkup:
 
 async def _show_modules(message: Message, manager: ModuleManager) -> None:
     installed = manager.installed()
+    await manager.registry.fetch()
     registry = manager.registry.list_modules()
 
     if not registry:

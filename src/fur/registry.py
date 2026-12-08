@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import urllib.error
 import urllib.request
 
@@ -14,6 +15,8 @@ DEFAULT_REGISTRY_URL = (
     "Fear-Selfbot/Fear-User-Repository/main/registry.json"
 )
 
+log = logging.getLogger("Registry")
+
 
 class RegistryClient(RegistryClientInterface):
     def __init__(
@@ -27,6 +30,7 @@ class RegistryClient(RegistryClientInterface):
 
     async def fetch(self) -> Registry:
         try:
+            log.info("Fetching registry.json")
             content = await asyncio.to_thread(self._download)
             data = json.loads(content)
             registry = Registry.model_validate(data)
