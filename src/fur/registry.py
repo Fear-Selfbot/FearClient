@@ -1,8 +1,10 @@
 import asyncio
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fearModule.fur.registry import RegistryClient as RegistryClientInterface
 from fearModule.types import ModuleEntry, ModuleVersion, Registry
@@ -48,9 +50,22 @@ class RegistryClient(RegistryClientInterface):
         return registry
 
     def _download(self) -> bytes:
+        parts = urlsplit(self.registry_url)
+        query = urlencode(
+            [
+                *parse_qsl(parts.query, keep_blank_values=True),
+                ("_fear_refresh", str(time.time_ns())),
+            ]
+        )
+        url = urlunsplit(parts._replace(query=query))
+
         request = urllib.request.Request(
-            self.registry_url,
-            headers={"User-Agent": "FearClient"},
+            url,
+            headers={
+                "User-Agent": "FearClient",
+                "Cache-Control": "no-cache, no-store, max-age=0",
+                "Pragma": "no-cache",
+            },
         )
 
         with urllib.request.urlopen(
