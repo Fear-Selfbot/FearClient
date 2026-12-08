@@ -347,7 +347,7 @@ class ModuleLoader(ModuleLoaderInterface):
         try:
             loaded, import_names = self._load_modules(fearClient)
         except Exception:
-            if previous:
+            if previous and not clients_connected:
                 self._add_module_handlers(fearClient, previous)
             raise
 
