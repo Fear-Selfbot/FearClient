@@ -2,7 +2,11 @@ from typing import Any, cast
 
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
-from pyrogram.handlers import BusinessMessageHandler, CallbackQueryHandler
+from pyrogram.handlers import (
+    BusinessMessageHandler,
+    CallbackQueryHandler,
+    MessageHandler,
+)
 from pyrogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -15,6 +19,7 @@ from src.fur.exceptions import ModuleInstallError
 
 user: Client | None = None
 
+
 def _version_key(version: str) -> tuple[int, int, int]:
     major, minor, patch = version.split(".")
     return int(major), int(minor), int(patch)
@@ -22,12 +27,10 @@ def _version_key(version: str) -> tuple[int, int, int]:
 
 def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
     registry = manager.registry.list_modules()
-
     buttons = [
         [InlineKeyboardButton(module_id, callback_data=module_id)]
         for module_id in sorted(registry)
     ]
-
     return InlineKeyboardMarkup(buttons)
 
 
@@ -48,11 +51,7 @@ async def _show_modules(message: Message, manager: Any) -> None:
         f"Опубликовано модулей: **{len(registry)}**\n"
         f"Установлено: **{len(installed)}**"
     )
-
-    await message.edit(
-        text,
-        reply_markup=_modules_keyboard(manager),
-    )
+    await message.edit(text, reply_markup=_modules_keyboard(manager))
 
 
 async def _show_versions(
@@ -65,7 +64,6 @@ async def _show_versions(
         return
 
     entry = manager.registry.get_module(module_id)
-
     if entry is None:
         await callback.answer("Модуль больше не найден в реестре.", show_alert=True)
         return
@@ -76,29 +74,14 @@ async def _show_versions(
     for version in sorted(entry.versions, key=_version_key, reverse=True):
         label = f"{version} [установлена]" if version == installed_version else version
         buttons.append(
-            [
-                InlineKeyboardButton(
-                    label,
-                    callback_data=f"v:{version}",
-                )
-            ]
+            [InlineKeyboardButton(label, callback_data=f"v:{version}")]
         )
 
     buttons.append(
-        [
-            InlineKeyboardButton(
-                f"latest ({entry.latest})",
-                callback_data="v:latest",
-            )
-        ]
+        [InlineKeyboardButton(f"latest ({entry.latest})", callback_data="v:latest")]
     )
     buttons.append(
-        [
-            InlineKeyboardButton(
-                "← Назад",
-                callback_data="b",
-            )
-        ]
+        [InlineKeyboardButton("← Назад", callback_data="b")]
     )
 
     status = (
@@ -106,7 +89,6 @@ async def _show_versions(
         if installed_version
         else "Модуль не установлен"
     )
-
     await callback.message.edit(
         f"Модуль: {module_id}\n\n"
         f"Последняя версия: {entry.latest}\n"
@@ -118,9 +100,8 @@ async def _show_versions(
 
 
 async def list_handler(client: Client, message: Message) -> None:
-    client = Module.castUser(client)
-    fear_client = client.fear
-    manager = fear_client.module_manager
+    fear_client = Module.castUser(client)
+    manager = fear_client.fear.module_manager
 
     try:
         await manager.refresh()
@@ -131,12 +112,33 @@ async def list_handler(client: Client, message: Message) -> None:
     await _show_modules(message, manager)
 
 
-async def list_callback(client: Client, callback: CallbackQuery) -> None:
-    fear_client = cast(Any, Module.castUser(client).fear)
-    manager = fear_client.module_manager
-    data = callback.data or ""
+async def list_bot_handler(client: Client, message: Message) -> None:
+    fear_client = Module.castBot(client)
+    manager = fear_client.fear.module_manager
+
+    try:
+        await manager.refresh()
+    except ModuleInstallError as exc:
+        await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
+        return
+
+    await _show_modules(message, manager)
+
+
+async def _list_callback(
+    client: Client,
+    callback: CallbackQuery,
+    *,
+    is_bot: bool,
+) -> None:
+    fear_client = (
+        Module.castBot(client) if is_bot else Module.castUser(client)
+    )
+    manager = cast(Any, fear_client.fear).module_manager
+    data = callback.data
 
     if not isinstance(data, str):
+        await callback.answer("Некорректные данные кнопки.", show_alert=True)
         return
 
     if (
@@ -158,22 +160,40 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
             await callback.answer("Не удалось определить модуль.", show_alert=True)
             return
 
-        first_line = message_lines[0]
-
-        module_id = first_line.removeprefix("Модуль: ").strip()
+        module_id = message_lines[0].removeprefix("Модуль: ").strip()
         version = data.removeprefix("v:")
-        command_text = f".fins {module_id}@{version}"
-
+        prefix = "/" if is_bot else "."
         await callback.answer("Команда отправлена сообщением.")
-        await callback.message.reply_text(command_text)
+        await callback.message.reply_text(
+            f"{prefix}fins {module_id}@{version}"
+        )
         return
 
     await _show_versions(callback, manager, data)
+
+
+async def list_callback(client: Client, callback: CallbackQuery) -> None:
+    await _list_callback(client, callback, is_bot=False)
+
+
+async def list_bot_callback(client: Client, callback: CallbackQuery) -> None:
+    await _list_callback(client, callback, is_bot=True)
+
 
 def get_user() -> User:
     if user and user.me:
         return user.me
     raise NotImplementedError("Define user client in 'on_load()' method")
+
+
+def _owner_filter() -> filters.Filter:
+    return filters.create(
+        lambda _, client, message: (
+            message.from_user is not None
+            and message.from_user.id == client.owner_id
+        )
+    )
+
 
 def command() -> Command:
     _command = Command(
@@ -189,3 +209,17 @@ def command() -> Command:
         )
     )
     return _command
+
+
+bot_command = Command(
+    "flist", "/", "List modules available in FUR", ClientType.BOT
+)
+bot_command.add_handler(
+    MessageHandler(list_bot_handler, bot_command.filter & _owner_filter())
+)
+bot_command.add_handler(
+    CallbackQueryHandler(
+        list_bot_callback,
+        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+    )
+)
