@@ -2,16 +2,18 @@ from typing import Any, cast
 
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
-from pyrogram.handlers import CallbackQueryHandler, MessageHandler
+from pyrogram.handlers import BusinessMessageHandler, CallbackQueryHandler
 from pyrogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
+    User,
 )
 
 from src.fur.exceptions import ModuleInstallError
 
+user: Client | None = None
 
 def _version_key(version: str) -> tuple[int, int, int]:
     major, minor, patch = version.split(".")
@@ -116,7 +118,8 @@ async def _show_versions(
 
 
 async def list_handler(client: Client, message: Message) -> None:
-    fear_client = cast(Any, Module.castUser(client).fear)
+    client = Module.castUser(client)
+    fear_client = client.fear
     manager = fear_client.module_manager
 
     try:
@@ -132,6 +135,9 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
     fear_client = cast(Any, Module.castUser(client).fear)
     manager = fear_client.module_manager
     data = callback.data or ""
+
+    if not isinstance(data, str):
+        return
 
     if (
         data == "b"
@@ -164,14 +170,22 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
 
     await _show_versions(callback, manager, data)
 
+def get_user() -> User:
+    if user and user.me:
+        return user.me
+    raise NotImplementedError("Define user client in 'on_load()' method")
 
-command = Command("flist", ".", "List modules available in FUR", ClientType.USER)
-command.add_handler(
-    MessageHandler(list_handler, command.filter & filters.me)
-)
-command.add_handler(
-    CallbackQueryHandler(
-        list_callback,
-        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+def command() -> Command:
+    _command = Command(
+        "flist", ".", "List modules available in FUR", ClientType.SECRETARY
     )
-)
+    _command.add_handler(
+        BusinessMessageHandler(list_handler, _command.filter & filters.me)
+    )
+    _command.add_handler(
+        CallbackQueryHandler(
+            list_callback,
+            filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+        )
+    )
+    return _command

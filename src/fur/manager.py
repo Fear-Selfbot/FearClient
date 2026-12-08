@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import tempfile
-from collections.abc import Awaitable, Callable
 from pathlib import Path
+
+from fearModule.fur.manager import ModuleManager as ModuleManagerInterface
+from fearModule.types import ProgressCallback
 
 from .archive import ModuleArchive
 from .dependencies import DependencyManager
@@ -22,10 +24,8 @@ from .transaction import ModuleTransaction
 
 log = logging.getLogger(__name__)
 
-ProgressCallback = Callable[[str], Awaitable[None]]
 
-
-class ModuleManager:
+class ModuleManager(ModuleManagerInterface):
     """Manage FUR modules and their installation lifecycle."""
 
     def __init__(

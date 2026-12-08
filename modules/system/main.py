@@ -14,8 +14,15 @@ class System(Module):
 
     def on_load(self) -> None:
         help.user = self.client._user
+        fur.list.user = self.client._user
         self.add_commands(
-            [help.command, help.botCommand(), reload.command, *fur.commands]
+            [
+                help.command,
+                help.botCommand(),
+                reload.command,
+                fur.list.command(),
+                *fur.commands,
+            ]
         )
 
     def on_unload(self) -> None:

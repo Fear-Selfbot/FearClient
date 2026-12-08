@@ -1,3 +1,4 @@
 from . import install, list, remove, update
 
-commands = [list.command, install.command, update.command, remove.command]
+__all__ = ["list"]
+commands = [install.command, update.command, remove.command]
