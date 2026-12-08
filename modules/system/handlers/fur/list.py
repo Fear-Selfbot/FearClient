@@ -14,7 +14,8 @@ from src.fur.exceptions import ModuleInstallError
 
 
 def _version_key(version: str) -> tuple[int, int, int]:
-    return tuple(int(part) for part in version.split("."))
+    major, minor, patch = version.split(".")
+    return int(major), int(minor), int(patch)
 
 
 def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
