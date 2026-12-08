@@ -34,15 +34,21 @@ def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
-async def _show_modules(message: Message, manager: Any) -> None:
+async def _show_modules(
+    message: Message,
+    manager: Any,
+    *,
+    is_bot: bool = False,
+) -> None:
     installed = manager.installed()
     registry = manager.registry.list_modules()
 
     if not registry:
-        await message.edit(
-            "В FUR пока нет опубликованных модулей.",
-            reply_markup=None,
-        )
+        text = "В FUR пока нет опубликованных модулей."
+        if is_bot:
+            await message.reply_text(text)
+        else:
+            await message.edit(text, reply_markup=None)
         return
 
     text = (
@@ -51,7 +57,10 @@ async def _show_modules(message: Message, manager: Any) -> None:
         f"Опубликовано модулей: **{len(registry)}**\n"
         f"Установлено: **{len(installed)}**"
     )
-    await message.edit(text, reply_markup=_modules_keyboard(manager))
+    if is_bot:
+        await message.reply_text(text, reply_markup=_modules_keyboard(manager))
+    else:
+        await message.edit(text, reply_markup=_modules_keyboard(manager))
 
 
 async def _show_versions(
@@ -70,19 +79,14 @@ async def _show_versions(
 
     installed_version = manager.get_installed_version(module_id)
     buttons = []
-
     for version in sorted(entry.versions, key=_version_key, reverse=True):
         label = f"{version} [установлена]" if version == installed_version else version
-        buttons.append(
-            [InlineKeyboardButton(label, callback_data=f"v:{version}")]
-        )
+        buttons.append([InlineKeyboardButton(label, callback_data=f"v:{version}")])
 
     buttons.append(
         [InlineKeyboardButton(f"latest ({entry.latest})", callback_data="v:latest")]
     )
-    buttons.append(
-        [InlineKeyboardButton("← Назад", callback_data="b")]
-    )
+    buttons.append([InlineKeyboardButton("← Назад", callback_data="b")])
 
     status = (
         f"Установлена версия: {installed_version}"
@@ -100,29 +104,23 @@ async def _show_versions(
 
 
 async def list_handler(client: Client, message: Message) -> None:
-    fear_client = Module.castUser(client)
-    manager = fear_client.fear.module_manager
-
+    manager = Module.castUser(client).fear.module_manager
     try:
         await manager.refresh()
     except ModuleInstallError as exc:
         await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
         return
-
     await _show_modules(message, manager)
 
 
 async def list_bot_handler(client: Client, message: Message) -> None:
-    fear_client = Module.castBot(client)
-    manager = fear_client.fear.module_manager
-
+    manager = Module.castBot(client).fear.module_manager
     try:
         await manager.refresh()
     except ModuleInstallError as exc:
-        await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
+        await message.reply_text(f"Не удалось получить реестр FUR:\n{exc}")
         return
-
-    await _show_modules(message, manager)
+    await _show_modules(message, manager, is_bot=True)
 
 
 async def _list_callback(
@@ -131,9 +129,7 @@ async def _list_callback(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = (
-        Module.castBot(client) if is_bot else Module.castUser(client)
-    )
+    fear_client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = cast(Any, fear_client.fear).module_manager
     data = callback.data
 
@@ -146,7 +142,7 @@ async def _list_callback(
         and callback.message is not None
         and (callback.message.text or "").startswith("Модуль: ")
     ):
-        await _show_modules(callback.message, manager)
+        await _show_modules(callback.message, manager, is_bot=is_bot)
         await callback.answer()
         return
 
@@ -154,7 +150,6 @@ async def _list_callback(
         if callback.message is None:
             await callback.answer("Сообщение недоступно.", show_alert=True)
             return
-
         message_lines = (callback.message.text or "").splitlines()
         if not message_lines or not message_lines[0].startswith("Модуль: "):
             await callback.answer("Не удалось определить модуль.", show_alert=True)
@@ -164,9 +159,7 @@ async def _list_callback(
         version = data.removeprefix("v:")
         prefix = "/" if is_bot else "."
         await callback.answer("Команда отправлена сообщением.")
-        await callback.message.reply_text(
-            f"{prefix}fins {module_id}@{version}"
-        )
+        await callback.message.reply_text(f"{prefix}fins {module_id}@{version}")
         return
 
     await _show_versions(callback, manager, data)
@@ -188,9 +181,9 @@ def get_user() -> User:
 
 def _owner_filter() -> filters.Filter:
     return filters.create(
-        lambda _, client, message: (
-            message.from_user is not None
-            and message.from_user.id == client.owner_id
+        lambda _, client, update: (
+            update.from_user is not None
+            and update.from_user.id == client.owner_id
         )
     )
 
@@ -220,6 +213,7 @@ bot_command.add_handler(
 bot_command.add_handler(
     CallbackQueryHandler(
         list_bot_callback,
-        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
+        & _owner_filter(),
     )
 )
