@@ -197,7 +197,9 @@ class ModuleManager:
 
             if package is None:
                 requested = f"{module_id}@{version}" if version else module_id
-                raise ModuleNotFoundError(f"Module version not found in FUR: {requested}")
+                raise ModuleNotFoundError(
+                    f"Module version not found in FUR: {requested}"
+                )
 
             log.info(
                 "Installing module %s@%s",
