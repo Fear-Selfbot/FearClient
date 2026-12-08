@@ -1,8 +1,13 @@
+from __future__ import annotations
+
 import importlib
+import importlib.util
 import inspect
 import logging
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from types import ModuleType
+from typing import TYPE_CHECKING, Any
 
 from fearModule import Module
 from fearModule.client import FearClient
@@ -10,101 +15,257 @@ from fearModule.loader.loader import ModuleLoader as ModuleLoaderInterface
 from pyrogram import Client
 from pyrogram.handlers import Handler
 
+if TYPE_CHECKING:
+    from src.fur.manager import ModuleManager
+
 log = logging.getLogger(__name__)
 
 
 class ModuleLoader(ModuleLoaderInterface):
-    def __init__(self, modules_path: Path, dependency_path: Path | None = None):
-        self.modules_path = modules_path
-        self.dependency_path = (
-            dependency_path or modules_path.parent / ".data" / "module-deps"
-        )
-        self.modules: list[Module] = []
+    """Load built-in and FUR modules into one FearClient runtime."""
 
+    def __init__(
+        self,
+        modules_path: Path,
+        dependency_path: Path | None = None,
+        module_manager: ModuleManager | None = None,
+    ) -> None:
+        self.modules_path = Path(modules_path)
+        self.module_manager = module_manager
+        self.dependency_path = (
+            Path(dependency_path)
+            if dependency_path is not None
+            else self.modules_path.parent / ".data" / "module-deps"
+        )
+
+        self.modules: list[Module] = []
         self._loaded_modules: list[Module] = []
+        self._loaded_import_names: set[str] = set()
 
     def load(self, client: FearClient) -> list[Module]:
-        self.modules.clear()
+        """Load all module sources and return their instances."""
+        modules, import_names = self._load_modules(client)
+        self.modules = modules
+        self._loaded_import_names = import_names
+        return modules
 
-        dependency_root = self.dependency_path
+    def _load_modules(
+        self,
+        client: FearClient,
+    ) -> tuple[list[Module], set[str]]:
+        modules: list[Module] = []
+        import_names: set[str] = set()
 
-        if dependency_root.is_dir():
-            for dependency_path in sorted(dependency_root.glob("*"), reverse=True):
-                # Add dependencies to system module search path
-                if (
-                    dependency_path.is_dir()
-                    and not dependency_path.name.startswith(".")
-                    and str(dependency_path) not in sys.path
+        try:
+            self._prepare_dependency_paths()
+
+            for main_file in sorted(self.modules_path.glob("*/main.py")):
+                module_id = main_file.parent.name
+
+                if module_id.startswith(".") or module_id == "fur":
+                    continue
+
+                import_name = f"modules.{module_id}"
+                self._purge_imports(import_name)
+
+                log.debug("Importing built-in module %s", main_file)
+                imported = importlib.import_module(f"{import_name}.main")
+                import_names.add(import_name)
+                modules.extend(self._instantiate_modules(imported, client))
+
+            if self.module_manager is not None:
+                for module_id, version in sorted(
+                    self.module_manager.installed().items()
                 ):
-                    sys.path.insert(0, str(dependency_path))
+                    module_dir = self.module_manager.storage.get_module_dir(
+                        module_id,
+                        version,
+                    )
+                    manifest = self.module_manager.storage.read_manifest(
+                        module_id,
+                        version,
+                    )
 
-        # Invalidate cache's to update modules imports & loads
-        importlib.invalidate_caches()
+                    relative_entrypoint = PurePosixPath(manifest.entrypoint)
+                    entrypoint = module_dir.joinpath(*relative_entrypoint.parts)
 
-        # Get module load candidates
-        candidates = [
-            *((path, "modules") for path in self.modules_path.glob("*/main.py"))
-        ]
+                    try:
+                        entrypoint.resolve(strict=True).relative_to(
+                            module_dir.resolve(strict=True)
+                        )
+                    except (OSError, ValueError) as exc:
+                        raise RuntimeError(
+                            f"Invalid entrypoint for {module_id}@{version}"
+                        ) from exc
 
-        for main_file, package_root in sorted(
-            candidates, key=lambda item: str(item[0])
-        ):
-            module_name = main_file.parent.name
-
-            # skip hidden file's
-            if module_name.startswith("."):
-                continue
-
-            import_path = f"{package_root}.{module_name}.main"
-            log.debug("Importing Fear module entrypoint %s", main_file)
-
-            try:
-                # Unload loaded modules
-                for loaded_name in tuple(sys.modules):
-                    if (
-                        loaded_name == f"{package_root}.{module_name}"
-                        or loaded_name.startswith(f"{package_root}.{module_name}.")
-                    ):
-                        del sys.modules[loaded_name]
-
-                # Invalidate cache's to update modules imports & loads
-                importlib.invalidate_caches()
-                imported = importlib.import_module(import_path)
-
-                for _, cls in inspect.getmembers(imported, inspect.isclass):
-                    if (
-                        issubclass(cls, Module)
-                        and cls is not Module
-                        and cls.__module__ == imported.__name__
-                    ):
-                        module = cls(client)
-                        module.on_load()
-                        self.modules.append(module)
-                        log.info(
-                            "Registered Fear module %s v%s", module.name, module.version
+                    if entrypoint.is_symlink() or not entrypoint.is_file():
+                        raise RuntimeError(
+                            f"Module entrypoint is missing: {module_id}@{version}"
                         )
 
+                    import_name = (
+                        f"fear_fur_{module_id.replace('-', '_')}_"
+                        f"{version.replace('.', '_')}"
+                    )
+                    self._purge_imports(import_name)
+
+                    log.debug(
+                        "Importing FUR module %s@%s from %s",
+                        module_id,
+                        version,
+                        entrypoint,
+                    )
+
+                    imported = self._import_fur_module(
+                        import_name,
+                        entrypoint,
+                        module_dir,
+                    )
+                    import_names.add(import_name)
+                    modules.extend(self._instantiate_modules(imported, client))
+
+            return modules, import_names
+
+        except Exception:
+            self._unload_instances(modules)
+            self._purge_imports(*import_names)
+            raise
+
+    def _prepare_dependency_paths(self) -> None:
+        """Expose active module environments to the shared Python runtime."""
+        if self.module_manager is None:
+            if self.dependency_path.is_dir():
+                self._add_legacy_dependency_paths(self.dependency_path)
+            return
+
+        site_packages: list[Path] = []
+
+        for module_id, version in sorted(self.module_manager.installed().items()):
+            environment = self.module_manager.dependencies.get_environment_path(
+                module_id,
+                version,
+            )
+
+            if sys.platform == "win32":
+                path = environment / "Lib" / "site-packages"
+            else:
+                python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+                path = environment / "lib" / python_version / "site-packages"
+
+            if not path.is_dir() or path.is_symlink():
+                raise RuntimeError(
+                    f"Dependency environment is missing for {module_id}@{version}: "
+                    f"{path}"
+                )
+
+            site_packages.append(path.resolve())
+
+        for path in reversed(site_packages):
+            value = str(path)
+            if value not in sys.path:
+                sys.path.insert(0, value)
+
+        importlib.invalidate_caches()
+
+    @staticmethod
+    def _add_legacy_dependency_paths(dependency_root: Path) -> None:
+        for path in sorted(dependency_root.glob("*"), reverse=True):
+            if path.is_dir() and not path.name.startswith("."):
+                value = str(path)
+                if value not in sys.path:
+                    sys.path.insert(0, value)
+
+    @staticmethod
+    def _import_fur_module(
+        import_name: str,
+        entrypoint: Path,
+        module_dir: Path,
+    ) -> ModuleType:
+        spec = importlib.util.spec_from_file_location(
+            import_name,
+            entrypoint,
+            submodule_search_locations=[str(entrypoint.parent)],
+        )
+
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot create module spec for {entrypoint}")
+
+        imported = importlib.util.module_from_spec(spec)
+        imported.__package__ = import_name
+        imported.__path__ = [str(entrypoint.parent)]  # type: ignore[attr-defined]
+        sys.modules[import_name] = imported
+
+        try:
+            spec.loader.exec_module(imported)
+        except Exception:
+            ModuleLoader._purge_imports(import_name)
+            raise
+
+        return imported
+
+    @staticmethod
+    def _instantiate_modules(
+        imported: ModuleType,
+        client: FearClient,
+    ) -> list[Module]:
+        instances: list[Module] = []
+
+        for _, cls in inspect.getmembers(imported, inspect.isclass):
+            if (
+                issubclass(cls, Module)
+                and cls is not Module
+                and cls.__module__ == imported.__name__
+            ):
+                instance = cls(client)
+                instance.on_load()
+                instances.append(instance)
+                log.info(
+                    "Loaded module %s v%s",
+                    instance.name,
+                    instance.version,
+                )
+
+        return instances
+
+    @staticmethod
+    def _purge_imports(*package_names: str) -> None:
+        for package_name in package_names:
+            for loaded_name in tuple(sys.modules):
+                if (
+                    loaded_name == package_name
+                    or loaded_name.startswith(f"{package_name}.")
+                ):
+                    del sys.modules[loaded_name]
+
+        importlib.invalidate_caches()
+
+    @staticmethod
+    def _unload_instances(modules: list[Module]) -> None:
+        for module in reversed(modules):
+            try:
+                module.on_unload()
             except Exception:
-                log.exception("Failed to load Fear module %s", module_name)
-                raise
+                log.exception("Failed to unload module %s", type(module).__name__)
 
-        if not self.modules:
-            log.info("No Fear modules were found in %s", self.modules_path)
-
-        return self.modules
-
-    def _handlers_for(self, fearClient: FearClient, modules: list[Module]):
+    def _handlers_for(
+        self,
+        fear_client: FearClient,
+        modules: list[Module],
+    ):
         for module in modules:
-            yield fearClient._user, module.user_handlers
-            yield fearClient._bot, module.bot_handlers
-            yield fearClient._bot, module.secretary_handlers
+            yield fear_client._user, module.user_handlers
+            yield fear_client._bot, module.bot_handlers
+            yield fear_client._bot, module.secretary_handlers
 
     def _add_module_handlers(
-        self, fearClient: FearClient, modules: list[Module]
+        self,
+        fear_client: FearClient,
+        modules: list[Module],
     ) -> None:
-        added: list[tuple[Client, Handler]] = []
+        added: list[tuple[Client, Handler[Any]]] = []
+
         try:
-            for client, handlers in self._handlers_for(fearClient, modules):
+            for client, handlers in self._handlers_for(fear_client, modules):
                 for handler in handlers:
                     client.add_handler(handler)
                     added.append((client, handler))
@@ -113,37 +274,51 @@ class ModuleLoader(ModuleLoaderInterface):
                 try:
                     client.remove_handler(handler)
                 except Exception:
-                    log.exception(
-                        "Could not roll back a partially added module handler"
-                    )
+                    log.exception("Could not roll back a partially added handler")
             raise
 
     def _remove_module_handlers(
-        self, fearClient: FearClient, modules: list[Module]
+        self,
+        fear_client: FearClient,
+        modules: list[Module],
     ) -> None:
-        for client, handlers in self._handlers_for(fearClient, modules):
+        for client, handlers in self._handlers_for(fear_client, modules):
             for handler in handlers:
-                client.remove_handler(handler)
+                try:
+                    client.remove_handler(handler)
+                except ValueError:
+                    pass
 
     def load_in_client(self, fearClient: FearClient) -> None:
         previous = self._loaded_modules
+        previous_import_names = self._loaded_import_names
         clients_connected = any(client.is_connected for client in fearClient.clients)
-        try:
-            loaded = self.load(fearClient)
-        except Exception:
-            # stop(clear_handlers=True) removes handlers before a restart reload.
-            if previous and not clients_connected:
-                self._add_module_handlers(fearClient, previous)
-            raise
 
-        if clients_connected:
-            self._remove_module_handlers(fearClient, previous)
         try:
-            self._add_module_handlers(fearClient, loaded)
+            loaded, import_names = self._load_modules(fearClient)
         except Exception:
             if previous:
                 self._add_module_handlers(fearClient, previous)
             raise
 
+        if clients_connected:
+            self._remove_module_handlers(fearClient, previous)
+
+        try:
+            self._add_module_handlers(fearClient, loaded)
+        except Exception:
+            self._remove_module_handlers(fearClient, loaded)
+            self._unload_instances(loaded)
+            self._purge_imports(*import_names)
+            if previous:
+                self._add_module_handlers(fearClient, previous)
+            raise
+
+        self._unload_instances(previous)
+        self._purge_imports(*previous_import_names)
+
+        self.modules = loaded
         self._loaded_modules = loaded
+        self._loaded_import_names = import_names
+
         log.info("Loaded %d modules", len(loaded))
