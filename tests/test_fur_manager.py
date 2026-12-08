@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from src.fur.exceptions import (
+    ModuleAlreadyInstalledError,
+    ModuleNotFoundError,
+    ModuleNotInstalledError,
+    ModuleTransactionError,
+)
+from src.fur.manager import ModuleManager
+from src.fur.models import ModuleEntry, ModuleVersion, Package, Registry
+from src.fur.registry import RegistryClient
+
+
+MODULE_ID = "music-searcher"
+VERSION_1 = "1.0.0"
+VERSION_2 = "1.1.0"
+SHA256 = "0" * 64
+
+
+class FakeDownloader:
+    def __init__(self) -> None:
+        self.downloaded: list[Package] = []
+        self.fail = False
+
+    async def download(self, package: Package, destination: Path) -> Path:
+        self.downloaded.append(package)
+
+        if self.fail:
+            raise OSError("simulated download failure")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"fake archive")
+        return destination
+
+
+class FakeArchive:
+    def __init__(self) -> None:
+        self.extracted: list[Package] = []
+
+    def extract(
+        self,
+        archive_path: Path,
+        destination: Path,
+        package: Package,
+    ) -> Path:
+        self.extracted.append(package)
+        destination.mkdir(parents=True)
+
+        manifest = {
+            "id": package.id,
+            "name": "Music Searcher",
+            "version": package.version,
+            "author": "tests",
+            "description": "Test module",
+            "entrypoint": "main.py",
+            "min_fear_version": "0.1.0",
+            "license": "MIT",
+        }
+        (destination / "fear-module.json").write_text(
+            json.dumps(manifest),
+            encoding="utf-8",
+        )
+        (destination / "main.py").write_text("def setup(): pass\n", encoding="utf-8")
+        (destination / "pyproject.toml").write_text(
+            "[project]\nname = 'test-module'\nversion = '0.1.0'\n",
+            encoding="utf-8",
+        )
+        (destination / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+        return destination
+
+
+class FakeDependencies:
+    def __init__(self, dependencies_dir: Path) -> None:
+        self.dependencies_dir = dependencies_dir.resolve()
+        self.installed: list[tuple[str, str]] = []
+        self.fail_version: str | None = None
+
+    def get_environment_path(self, module_id: str, version: str) -> Path:
+        return self.dependencies_dir / module_id / version
+
+    async def install(
+        self,
+        module_id: str,
+        version: str,
+        module_dir: Path,
+    ) -> Path:
+        environment = self.get_environment_path(module_id, version)
+        environment.mkdir(parents=True)
+        self.installed.append((module_id, version))
+
+        if version == self.fail_version:
+            raise RuntimeError("simulated dependency installation failure")
+
+        (environment / "pyvenv.cfg").write_text("home = fake\n", encoding="utf-8")
+        return environment
+
+
+def make_registry(latest: str = VERSION_1) -> Registry:
+    versions = {
+        VERSION_1: ModuleVersion(
+            archive=f"modules/{MODULE_ID}/{VERSION_1}.zip",
+            sha256=SHA256,
+        ),
+        VERSION_2: ModuleVersion(
+            archive=f"modules/{MODULE_ID}/{VERSION_2}.zip",
+            sha256=SHA256,
+        ),
+    }
+    return Registry(
+        schema_version=1,
+        modules={
+            MODULE_ID: ModuleEntry(
+                latest=latest,
+                versions=versions,
+            )
+        },
+    )
+
+
+@pytest.fixture
+def manager(tmp_path: Path) -> ModuleManager:
+    data_dir = tmp_path / ".data"
+    registry = RegistryClient()
+    registry.registry = make_registry()
+
+    downloader = FakeDownloader()
+    archive = FakeArchive()
+    dependencies = FakeDependencies(data_dir / "module-deps")
+
+    instance = ModuleManager(
+        modules_dir=tmp_path / "modules",
+        data_dir=data_dir,
+        registry=registry,
+        downloader=downloader,
+        archive=archive,
+        dependencies=dependencies,
+    )
+    instance.test_downloader = downloader
+    instance.test_archive = archive
+    instance.test_dependencies = dependencies
+    return instance
+
+
+def test_registry_package_lookup(manager: ModuleManager) -> None:
+    packages = manager.list_packages()
+
+    assert {(item.id, item.version) for item in packages} == {
+        (MODULE_ID, VERSION_1),
+        (MODULE_ID, VERSION_2),
+    }
+    assert manager.get_package(MODULE_ID) == Package(
+        id=MODULE_ID,
+        version=VERSION_1,
+        archive=f"modules/{MODULE_ID}/{VERSION_1}.zip",
+        sha256=SHA256,
+    )
+    assert manager.get_package(MODULE_ID, "9.9.9") is None
+    assert manager.get_package("missing-module") is None
+
+
+async def test_install_creates_module_environment_and_state(
+    manager: ModuleManager,
+) -> None:
+    version = await manager.install(MODULE_ID)
+
+    assert version == VERSION_1
+    assert manager.installed() == {MODULE_ID: VERSION_1}
+    assert manager.is_installed(MODULE_ID)
+    assert manager.get_installed_version(MODULE_ID) == VERSION_1
+
+    module_dir = manager.storage.get_module_dir(MODULE_ID, VERSION_1)
+    dependency_dir = manager.storage.get_dependency_dir(MODULE_ID, VERSION_1)
+
+    assert (module_dir / "main.py").is_file()
+    assert manager.storage.read_manifest(MODULE_ID).version == VERSION_1
+    assert (dependency_dir / "pyvenv.cfg").is_file()
+
+    # The temporary download directory must not survive the transaction.
+    assert sorted(path.name for path in manager.storage.fur_dir.iterdir()) == [
+        "installed.json"
+    ]
+
+
+async def test_install_rejects_duplicate_module(manager: ModuleManager) -> None:
+    await manager.install(MODULE_ID)
+
+    with pytest.raises(ModuleAlreadyInstalledError):
+        await manager.install(MODULE_ID)
+
+    assert len(manager.test_downloader.downloaded) == 1
+
+
+async def test_install_rejects_unknown_module(manager: ModuleManager) -> None:
+    with pytest.raises(ModuleNotFoundError):
+        await manager.install("unknown-module")
+
+    assert manager.installed() == {}
+    assert manager.test_downloader.downloaded == []
+
+
+async def test_failed_download_does_not_change_storage(
+    manager: ModuleManager,
+) -> None:
+    manager.test_downloader.fail = True
+
+    with pytest.raises(OSError, match="simulated download failure"):
+        await manager.install(MODULE_ID)
+
+    assert manager.installed() == {}
+    assert manager.storage.list_versions(MODULE_ID) == []
+
+
+async def test_update_keeps_previous_version_and_activates_new_one(
+    manager: ModuleManager,
+) -> None:
+    await manager.install(MODULE_ID)
+    manager.registry.registry = make_registry(latest=VERSION_2)
+
+    version = await manager.update(MODULE_ID)
+
+    assert version == VERSION_2
+    assert manager.get_installed_version(MODULE_ID) == VERSION_2
+    assert manager.storage.list_versions(MODULE_ID) == [VERSION_1, VERSION_2]
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_1).is_dir()
+    assert manager.storage.get_dependency_dir(MODULE_ID, VERSION_1).is_dir()
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_2).is_dir()
+    assert manager.storage.get_dependency_dir(MODULE_ID, VERSION_2).is_dir()
+
+
+async def test_update_current_version_is_noop(manager: ModuleManager) -> None:
+    await manager.install(MODULE_ID)
+    download_count = len(manager.test_downloader.downloaded)
+
+    assert await manager.update(MODULE_ID) == VERSION_1
+    assert len(manager.test_downloader.downloaded) == download_count
+
+
+async def test_update_rejects_uninstalled_module(manager: ModuleManager) -> None:
+    with pytest.raises(ModuleNotInstalledError):
+        await manager.update(MODULE_ID)
+
+
+async def test_failed_update_rolls_back_only_new_version(
+    manager: ModuleManager,
+) -> None:
+    await manager.install(MODULE_ID)
+    manager.registry.registry = make_registry(latest=VERSION_2)
+    manager.test_dependencies.fail_version = VERSION_2
+
+    with pytest.raises(ModuleTransactionError, match="simulated dependency"):
+        await manager.update(MODULE_ID)
+
+    assert manager.get_installed_version(MODULE_ID) == VERSION_1
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_1).is_dir()
+    assert manager.storage.get_dependency_dir(MODULE_ID, VERSION_1).is_dir()
+    assert not manager.storage.get_module_dir(MODULE_ID, VERSION_2).exists()
+    assert not manager.storage.get_dependency_dir(MODULE_ID, VERSION_2).exists()
+
+
+async def test_remove_deletes_module_environments_and_state(
+    manager: ModuleManager,
+) -> None:
+    await manager.install(MODULE_ID)
+    manager.registry.registry = make_registry(latest=VERSION_2)
+    await manager.update(MODULE_ID)
+
+    await manager.remove(MODULE_ID)
+
+    assert manager.installed() == {}
+    assert not manager.is_installed(MODULE_ID)
+    assert manager.storage.list_versions(MODULE_ID) == []
+    assert not manager.storage.get_dependency_root(MODULE_ID).exists()
+
+
+async def test_remove_rejects_uninstalled_module(manager: ModuleManager) -> None:
+    with pytest.raises(ModuleNotInstalledError):
+        await manager.remove(MODULE_ID)
+
+
+async def test_concurrent_install_is_serialized(manager: ModuleManager) -> None:
+    results = await asyncio.gather(
+        manager.install(MODULE_ID),
+        manager.install(MODULE_ID),
+        return_exceptions=True,
+    )
+
+    assert results.count(VERSION_1) == 1
+    errors = [result for result in results if isinstance(result, Exception)]
+    assert len(errors) == 1
+    assert isinstance(errors[0], ModuleAlreadyInstalledError)
+    assert len(manager.test_downloader.downloaded) == 1
