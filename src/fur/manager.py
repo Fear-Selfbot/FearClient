@@ -174,6 +174,22 @@ class ModuleManager(ModuleManagerInterface):
         except Exception:
             log.exception("Failed to report FUR installation progress")
 
+    def _prepare_package_version(self, package: Package) -> None:
+        """Remove stale artifacts for an inactive version before reinstalling it."""
+        module_dir = self.storage.get_module_dir(package.id, package.version)
+        dependency_dir = self.storage.get_dependency_dir(
+            package.id,
+            package.version,
+        )
+
+        has_module = module_dir.exists() or module_dir.is_symlink()
+        has_dependencies = dependency_dir.exists() or dependency_dir.is_symlink()
+
+        if not has_module and not has_dependencies:
+            return
+
+        self.storage.remove_module_version(package.id, package.version)
+
     # ---------------------------------------------------------
     # Install
     # ---------------------------------------------------------
@@ -184,14 +200,9 @@ class ModuleManager(ModuleManagerInterface):
         version: str | None = None,
         progress: ProgressCallback | None = None,
     ) -> str:
-        """Install a selected module version, defaulting to latest."""
+        """Install a module version or switch an installed module to another version."""
         async with self._lock:
             await self._ensure_registry()
-
-            if self.storage.is_installed(module_id):
-                raise ModuleAlreadyInstalledError(
-                    f"Module is already installed: {module_id}"
-                )
 
             package = self.get_package(module_id, version)
 
@@ -201,10 +212,20 @@ class ModuleManager(ModuleManagerInterface):
                     f"Module version not found in FUR: {requested}"
                 )
 
+            previous_version = self.storage.get_installed_version(module_id)
+
+            if previous_version == package.version:
+                raise ModuleAlreadyInstalledError(
+                    f"Module is already installed at version "
+                    f"{package.version}: {module_id}"
+                )
+
+            operation = "Installing" if previous_version is None else "Switching"
             log.info(
-                "Installing module %s@%s",
-                package.id,
-                package.version,
+                "%s module %s%s",
+                operation,
+                module_id,
+                f" from {previous_version}" if previous_version else "",
             )
 
             with tempfile.TemporaryDirectory(
@@ -225,20 +246,30 @@ class ModuleManager(ModuleManagerInterface):
                     archive_path,
                 )
 
-                version = await self.transaction.install(
-                    package=package,
-                    archive_path=archive_path,
-                    install_dependencies=self._install_dependencies,
-                    progress=progress,
-                )
+                self._prepare_package_version(package)
+
+                if previous_version is None:
+                    installed_version = await self.transaction.install(
+                        package=package,
+                        archive_path=archive_path,
+                        install_dependencies=self._install_dependencies,
+                        progress=progress,
+                    )
+                else:
+                    installed_version = await self.transaction.update(
+                        package=package,
+                        archive_path=archive_path,
+                        install_dependencies=self._install_dependencies,
+                        progress=progress,
+                    )
 
             log.info(
                 "Successfully installed %s@%s",
                 module_id,
-                version,
+                installed_version,
             )
 
-            return version
+            return installed_version
 
     # ---------------------------------------------------------
     # Update
@@ -304,6 +335,8 @@ class ModuleManager(ModuleManagerInterface):
         package: Package,
         archive_path: Path,
     ) -> str:
+        self._prepare_package_version(package)
+
         return await self.transaction.update(
             package=package,
             archive_path=archive_path,
