@@ -9,17 +9,11 @@ import unicodedata
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import (
-    AnyUrl,
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-    field_validator,
-    model_validator,
-)
+from fearModule.fur.archive import ModuleArchive as ModuleArchiveInterface
+from fearModule.types import ModuleManifest
+from pydantic import ValidationError
 
 from .exceptions import ArchiveError
 from .models import Package
@@ -58,92 +52,7 @@ WINDOWS_RESERVED_NAMES = {
     *(f"LPT{i}" for i in range(1, 10)),
 }
 
-
-class ModuleManifest(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        strict=True,
-    )
-
-    id: str = Field(
-        pattern=MODULE_ID_PATTERN,
-        min_length=1,
-        max_length=64,
-    )
-    name: str = Field(
-        min_length=1,
-        max_length=100,
-    )
-    version: str = Field(
-        pattern=SEMVER_PATTERN,
-    )
-    author: str = Field(
-        min_length=1,
-        max_length=100,
-    )
-    description: str = Field(
-        min_length=1,
-        max_length=500,
-    )
-    entrypoint: str = Field(
-        min_length=1,
-        pattern=r"^[a-zA-Z0-9_./-]+\.py$",
-    )
-    min_fear_version: str = Field(
-        pattern=SEMVER_PATTERN,
-    )
-    max_fear_version: str | None = None
-    license: str = Field(
-        min_length=1,
-        max_length=64,
-    )
-    homepage: AnyUrl | None = None
-    repository: AnyUrl | None = None
-    keywords: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
-        default_factory=list,
-        max_length=20,
-    )
-
-    @field_validator("entrypoint")
-    @classmethod
-    def validate_entrypoint(cls, value: str) -> str:
-        path = PurePosixPath(value)
-
-        if value.startswith("/") or ".." in path.parts:
-            raise ValueError("Invalid entrypoint path")
-
-        if not value.endswith(".py"):
-            raise ValueError("Entrypoint must be a Python file")
-
-        return value
-
-    @field_validator("keywords")
-    @classmethod
-    def validate_keywords(cls, value: list[str]) -> list[str]:
-        if len(value) != len(set(value)):
-            raise ValueError("Keywords must be unique")
-
-        return value
-
-    @model_validator(mode="after")
-    def validate_optional_fields(self) -> ModuleManifest:
-        fields = self.model_fields_set
-
-        for field in ("max_fear_version",):
-            if field in fields and getattr(self, field) is None:
-                raise ValueError(f"{field} cannot be null")
-
-        for field in ("homepage", "repository"):
-            if field in fields and getattr(self, field) is None:
-                raise ValueError(f"{field} cannot be null")
-
-        if "keywords" in fields and self.keywords is None:
-            raise ValueError("keywords cannot be null")
-
-        return self
-
-
-class ModuleArchive:
+class ModuleArchive(ModuleArchiveInterface):
     """Validate and safely extract FUR module archives."""
 
     def extract(

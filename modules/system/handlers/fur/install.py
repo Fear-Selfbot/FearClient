@@ -1,5 +1,3 @@
-from typing import Any, cast
-
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
@@ -17,10 +15,8 @@ async def _install_handler(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = cast(
-        Any,
-        Module.castBot(client).fear if is_bot else Module.castUser(client).fear,
-    )
+    client = Module.castBot(client) if is_bot else Module.castUser(client)
+    fear_client = client.fear
     manager = fear_client.module_manager
     args = get_args(message)
     prefix = "/" if is_bot else "."
@@ -72,10 +68,11 @@ async def _install_handler(
         for index, name in enumerate(stages):
             marker = "✅" if index < current else "⏳" if index == current else "▫️"
             lines.append(f"{marker} {name}")
-        await status_message.edit("\n".join(lines))
+        if status_message:
+            await status_message.edit("\n".join(lines))
 
     try:
-        if not is_bot:
+        if not is_bot and status_message:
             await status_message.edit(
                 f"**Установка {module_id}**\n\n"
                 "⏳ Обновление реестра FUR..."
@@ -87,9 +84,10 @@ async def _install_handler(
             progress=report_progress,
         )
     except ModuleInstallError as exc:
-        await status_message.edit(
-            f"**Не удалось установить {module_id}**\n\n❌ {exc}"
-        )
+        if status_message:
+            await status_message.edit(
+                f"**Не удалось установить {module_id}**\n\n❌ {exc}"
+            )
         return
 
     text = (
@@ -97,10 +95,11 @@ async def _install_handler(
         f"Модуль {module_id}@{installed_version} установлен. "
         "Перезапускаю FearClient..."
     )
-    if is_bot:
-        await restart_after_bot_message(client, status_message, text)
-    else:
-        await restart_after_message(client, status_message, text)
+    if status_message:
+        if is_bot:
+            await restart_after_bot_message(client, status_message, text)
+        else:
+            await restart_after_message(client, status_message, text)
 
 
 async def install_handler(client: Client, message: Message) -> None:

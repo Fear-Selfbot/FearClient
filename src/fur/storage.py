@@ -10,6 +10,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from fearModule.fur.storage import ModuleStorage as ModuleStorageInterface
+
 from .archive import ModuleManifest
 from .exceptions import ModuleTransactionError
 
@@ -21,7 +23,7 @@ _VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 STATE_SCHEMA_VERSION = 1
 
 
-class ModuleStorage:
+class ModuleStorage(ModuleStorageInterface):
     """Manage installed module files, environments and installation state."""
 
     def __init__(

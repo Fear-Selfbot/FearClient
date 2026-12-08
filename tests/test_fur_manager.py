@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from fearModule.types import ModuleEntry, ModuleVersion, Package, Registry
 
 from src.fur.archive import ModuleArchive
 from src.fur.dependencies import DependencyManager
@@ -17,7 +18,6 @@ from src.fur.exceptions import (
     ModuleTransactionError,
 )
 from src.fur.manager import ModuleManager
-from src.fur.models import ModuleEntry, ModuleVersion, Package, Registry
 from src.fur.registry import RegistryClient
 
 MODULE_ID = "music-searcher"

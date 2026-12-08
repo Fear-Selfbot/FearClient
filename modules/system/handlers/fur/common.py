@@ -1,5 +1,3 @@
-from typing import Any, cast
-
 from fearModule import Module
 from pyrogram import Client
 from pyrogram.types import Message
@@ -15,7 +13,8 @@ async def restart_after_message(
     message: Message,
     text: str,
 ) -> None:
-    fear_client = cast(Any, Module.castUser(client).fear)
+    client = Module.castUser(client)
+    fear_client = client.fear
     fear_client.restart_message = await message.edit(text)
     fear_client.restart()
 
@@ -25,6 +24,7 @@ async def restart_after_bot_message(
     message: Message,
     text: str,
 ) -> None:
-    fear_client = cast(Any, Module.castBot(client).fear)
-    fear_client.restart_message = await message.edit(text)
+    client = Module.castBot(client)
+    fear_client = client.fear
+    fear_client.restart_message = message
     fear_client.restart()

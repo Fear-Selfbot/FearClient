@@ -1,5 +1,3 @@
-from typing import Any, cast
-
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
@@ -17,8 +15,8 @@ async def _update_handler(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = Module.castBot(client) if is_bot else Module.castUser(client)
-    manager = cast(Any, fear_client.fear).module_manager
+    client = Module.castBot(client) if is_bot else Module.castUser(client)
+    manager = client.fear.module_manager
     args = get_args(message)
     prefix = "/" if is_bot else "."
 
@@ -73,7 +71,8 @@ async def _update_handler(
         text = "\n".join(lines) + "\n\nПерезапускаю FearClient..."
         if is_bot:
             status = await message.reply_text(text)
-            await restart_after_bot_message(client, status, text)
+            if status:
+                await restart_after_bot_message(client, status, text)
         else:
             await restart_after_message(client, message, text)
     else:

@@ -1,7 +1,7 @@
-from typing import Any, cast
-
 from fearModule import ClientType, Command, Module
+from fearModule.fur.manager import ModuleManager
 from pyrogram import Client, filters
+from pyrogram.enums import ParseMode
 from pyrogram.handlers import (
     BusinessMessageHandler,
     CallbackQueryHandler,
@@ -25,7 +25,7 @@ def _version_key(version: str) -> tuple[int, int, int]:
     return int(major), int(minor), int(patch)
 
 
-def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
+def _modules_keyboard(manager: ModuleManager) -> InlineKeyboardMarkup:
     registry = manager.registry.list_modules()
     buttons = [
         [InlineKeyboardButton(module_id, callback_data=module_id)]
@@ -34,11 +34,7 @@ def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
-async def _show_modules(
-    message: Message,
-    manager: Any,
-    *,
-) -> None:
+async def _show_modules(message: Message, manager: ModuleManager) -> None:
     installed = manager.installed()
     registry = manager.registry.list_modules()
 
@@ -58,7 +54,7 @@ async def _show_modules(
 
 async def _show_versions(
     callback: CallbackQuery,
-    manager: Any,
+    manager: ModuleManager,
     module_id: str,
 ) -> None:
     if callback.message is None:
@@ -114,7 +110,8 @@ async def list_bot_handler(client: Client, message: Message) -> None:
         await message.reply_text(f"Не удалось получить реестр FUR:\n{exc}")
         return
     status = await message.reply_text("Загружаю каталог FUR...")
-    await _show_modules(status, manager)
+    if status:
+        await _show_modules(status, manager)
 
 
 async def _list_callback(
@@ -123,8 +120,8 @@ async def _list_callback(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = Module.castBot(client) if is_bot else Module.castUser(client)
-    manager = cast(Any, fear_client.fear).module_manager
+    client = Module.castBot(client) if is_bot else Module.castUser(client)
+    manager = client.fear.module_manager
     data = callback.data
 
     if not isinstance(data, str):
@@ -155,7 +152,8 @@ async def _list_callback(
         if is_bot:
             await callback.answer("Команда подготовлена.")
             await callback.message.reply_text(
-                f"Отправь эту команду для установки: {prefix}fins {module_id}@{version}"
+                f"Отправь эту команду для установки:\n`{prefix}fins {module_id}@{version}`",
+                parse_mode=ParseMode.MARKDOWN,
             )
         else:
             await callback.answer("Команда отправлена сообщением.")

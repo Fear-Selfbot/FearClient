@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
 
+from fearModule.fur.downloader import ModuleDownloader as ModuleDownloaderInterface
+
 from .exceptions import DownloadError
 from .models import Package
 
@@ -22,7 +24,7 @@ DEFAULT_MAX_ARCHIVE_SIZE = 100 * 1024 * 1024
 CHUNK_SIZE = 1024 * 1024
 
 
-class ModuleDownloader:
+class ModuleDownloader(ModuleDownloaderInterface):
     def __init__(
         self,
         repository_url: str = DEFAULT_REPOSITORY_URL,

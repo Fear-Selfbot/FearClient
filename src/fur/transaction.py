@@ -6,6 +6,8 @@ import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from fearModule.fur.transaction import ModuleTransaction as ModuleTransactionInterface
+
 from .archive import ModuleArchive
 from .exceptions import ArchiveError, ModuleTransactionError
 from .models import Package
@@ -20,7 +22,7 @@ DependencyInstaller = Callable[
 ProgressCallback = Callable[[str], Awaitable[None]]
 
 
-class ModuleTransaction:
+class ModuleTransaction(ModuleTransactionInterface):
     """Apply module installations and updates with rollback support."""
 
     def __init__(

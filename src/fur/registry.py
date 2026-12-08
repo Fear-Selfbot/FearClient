@@ -3,10 +3,11 @@ import json
 import urllib.error
 import urllib.request
 
+from fearModule.fur.registry import RegistryClient as RegistryClientInterface
+from fearModule.types import ModuleEntry, ModuleVersion, Registry
 from pydantic import ValidationError
 
 from .exceptions import RegistryError
-from .models import ModuleEntry, ModuleVersion, Registry
 
 DEFAULT_REGISTRY_URL = (
     "https://raw.githubusercontent.com/"
@@ -14,7 +15,7 @@ DEFAULT_REGISTRY_URL = (
 )
 
 
-class RegistryClient:
+class RegistryClient(RegistryClientInterface):
     def __init__(
         self,
         registry_url: str = DEFAULT_REGISTRY_URL,

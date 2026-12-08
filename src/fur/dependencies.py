@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Final
 
+from fearModule.fur.dependencies import DependencyManager as DependencyManagerInterface
+
 from .exceptions import DependencyInstallError
 
 log = logging.getLogger(__name__)
@@ -20,7 +22,7 @@ OUTPUT_LIMIT: Final = 4000
 _VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
-class DependencyManager:
+class DependencyManager(DependencyManagerInterface):
     """Manage isolated environments for individual module versions."""
 
     def __init__(
@@ -194,6 +196,8 @@ class DependencyManager:
         env["UV_PROJECT_ENVIRONMENT"] = str(environment)
         env["UV_NO_PROGRESS"] = "1"
 
+        python = self.python or sys.executable
+
         command = [
             executable,
             "sync",
@@ -203,7 +207,7 @@ class DependencyManager:
             "--project",
             str(module_dir),
             "--python",
-            self.python,
+            python,
             "--no-progress",
         ]
 
