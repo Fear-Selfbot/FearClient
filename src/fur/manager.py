@@ -1,9 +1,9 @@
-
 from __future__ import annotations
 
 import asyncio
 import logging
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from .archive import ModuleArchive
@@ -21,6 +21,8 @@ from .storage import ModuleStorage
 from .transaction import ModuleTransaction
 
 log = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[str], Awaitable[None]]
 
 
 class ModuleManager:
@@ -159,58 +161,30 @@ class ModuleManager:
             module_dir=module_dir,
         )
 
-    # ---------------------------------------------------------
-    # Download
-    # ---------------------------------------------------------
-
-    async def _download_package(self, package: Package) -> str:
-        """Download a package into a temporary directory."""
-        with tempfile.TemporaryDirectory(
-            prefix="fur-download-",
-            dir=self.storage.fur_dir,
-        ) as temporary_dir:
-            archive_path = Path(temporary_dir) / f"{package.id}-{package.version}.zip"
-
-            await self.downloader.download(
-                package,
-                archive_path,
-            )
-
-            # The caller must complete its transaction before this
-            # temporary directory is cleaned up.
-            return await self._install_downloaded_package(
-                package,
-                archive_path,
-            )
-
-    async def _install_downloaded_package(
+    async def _report_progress(
         self,
-        package: Package,
-        archive_path: Path,
-    ) -> str:
-        return await self.transaction.install(
-            package=package,
-            archive_path=archive_path,
-            install_dependencies=self._install_dependencies,
-        )
+        progress: ProgressCallback | None,
+        stage: str,
+    ) -> None:
+        if progress is None:
+            return
 
-    async def _update_downloaded_package(
-        self,
-        package: Package,
-        archive_path: Path,
-    ) -> str:
-        return await self.transaction.update(
-            package=package,
-            archive_path=archive_path,
-            install_dependencies=self._install_dependencies,
-        )
+        try:
+            await progress(stage)
+        except Exception:
+            log.exception("Failed to report FUR installation progress")
 
     # ---------------------------------------------------------
     # Install
     # ---------------------------------------------------------
 
-    async def install(self, module_id: str) -> str:
-        """Install the latest version of a module."""
+    async def install(
+        self,
+        module_id: str,
+        version: str | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> str:
+        """Install a selected module version, defaulting to latest."""
         async with self._lock:
             await self._ensure_registry()
 
@@ -219,10 +193,11 @@ class ModuleManager:
                     f"Module is already installed: {module_id}"
                 )
 
-            package = self.get_package(module_id)
+            package = self.get_package(module_id, version)
 
             if package is None:
-                raise ModuleNotFoundError(f"Module not found in FUR: {module_id}")
+                requested = f"{module_id}@{version}" if version else module_id
+                raise ModuleNotFoundError(f"Module version not found in FUR: {requested}")
 
             log.info(
                 "Installing module %s@%s",
@@ -238,14 +213,21 @@ class ModuleManager:
                     Path(temporary_dir) / f"{package.id}-{package.version}.zip"
                 )
 
+                await self._report_progress(
+                    progress,
+                    "Скачивание архива и проверка SHA256",
+                )
+
                 await self.downloader.download(
                     package,
                     archive_path,
                 )
 
-                version = await self._install_downloaded_package(
-                    package,
-                    archive_path,
+                version = await self.transaction.install(
+                    package=package,
+                    archive_path=archive_path,
+                    install_dependencies=self._install_dependencies,
+                    progress=progress,
                 )
 
             log.info(
@@ -314,6 +296,17 @@ class ModuleManager:
             )
 
             return version
+
+    async def _update_downloaded_package(
+        self,
+        package: Package,
+        archive_path: Path,
+    ) -> str:
+        return await self.transaction.update(
+            package=package,
+            archive_path=archive_path,
+            install_dependencies=self._install_dependencies,
+        )
 
     # ---------------------------------------------------------
     # Remove
