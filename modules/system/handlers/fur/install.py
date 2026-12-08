@@ -60,7 +60,7 @@ async def install_handler(client: Client, message: Message) -> None:
 
             lines.append(f"{marker} {name}")
 
-        await message.edit("\\n".join(lines))
+        await message.edit("\n".join(lines))
 
     try:
         await message.edit(
