@@ -18,3 +18,13 @@ async def restart_after_message(
     fear_client = cast(Any, Module.castUser(client).fear)
     fear_client.restart_message = await message.edit(text)
     fear_client.restart()
+
+
+async def restart_after_bot_message(
+    client: Client,
+    message: Message,
+    text: str,
+) -> None:
+    fear_client = cast(Any, Module.castBot(client).fear)
+    fear_client.restart_message = await message.edit(text)
+    fear_client.restart()
