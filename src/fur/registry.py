@@ -1,0 +1,89 @@
+import asyncio
+import json
+import urllib.error
+import urllib.request
+
+from pydantic import ValidationError
+
+from .exceptions import RegistryError
+from .models import ModuleEntry, ModuleVersion, Registry
+
+DEFAULT_REGISTRY_URL = (
+    "https://raw.githubusercontent.com/"
+    "Fear-Selfbot/Fear-User-Repository/main/registry.json"
+)
+
+
+class RegistryClient:
+    def __init__(
+        self,
+        registry_url: str = DEFAULT_REGISTRY_URL,
+        timeout: float = 15.0,
+    ) -> None:
+        self.registry_url = registry_url
+        self.timeout = timeout
+        self.registry: Registry | None = None
+
+    async def fetch(self) -> Registry:
+        try:
+            content = await asyncio.to_thread(self._download)
+            data = json.loads(content)
+            registry = Registry.model_validate(data)
+
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            OSError,
+            json.JSONDecodeError,
+            ValidationError,
+        ) as exc:
+            raise RegistryError(f"Failed to fetch FUR registry: {exc}") from exc
+
+        self.registry = registry
+        return registry
+
+    def _download(self) -> bytes:
+        request = urllib.request.Request(
+            self.registry_url,
+            headers={"User-Agent": "FearClient"},
+        )
+
+        with urllib.request.urlopen(
+            request,
+            timeout=self.timeout,
+        ) as response:
+            return response.read()
+
+    def _require_registry(self) -> Registry:
+        if self.registry is None:
+            raise RegistryError("Registry has not been fetched yet")
+
+        return self.registry
+
+    def get_module(self, module_id: str) -> ModuleEntry | None:
+        return self._require_registry().modules.get(module_id)
+
+    def get_latest_version(
+        self,
+        module_id: str,
+    ) -> ModuleVersion | None:
+        module = self.get_module(module_id)
+
+        if module is None:
+            return None
+
+        return module.versions[module.latest]
+
+    def get_versions(
+        self,
+        module_id: str,
+    ) -> dict[str, ModuleVersion]:
+        module = self.get_module(module_id)
+
+        if module is None:
+            return {}
+
+        return module.versions
+
+    def list_modules(self) -> dict[str, ModuleEntry]:
+        return self._require_registry().modules
