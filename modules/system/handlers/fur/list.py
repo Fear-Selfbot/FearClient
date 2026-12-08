@@ -22,7 +22,7 @@ def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
     registry = manager.registry.list_modules()
 
     buttons = [
-        [InlineKeyboardButton(module_id, callback_data=f"fur:module:{module_id}")]
+        [InlineKeyboardButton(module_id, callback_data=module_id)]
         for module_id in sorted(registry)
     ]
 
@@ -84,7 +84,7 @@ async def _show_versions(
             [
                 InlineKeyboardButton(
                     label,
-                    callback_data=f"fur:version:{module_id}:{version}",
+                    callback_data=f"v:{version}",
                 )
             ]
         )
@@ -101,7 +101,7 @@ async def _show_versions(
         [
             InlineKeyboardButton(
                 "← Назад",
-                callback_data="fur:back",
+                callback_data="b",
             )
         ]
     )
@@ -140,7 +140,7 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
     manager = fear_client.module_manager
     data = callback.data or ""
 
-    if data == "fur:back":
+    if data == "b":
         if callback.message is None:
             await callback.answer("Сообщение недоступно.", show_alert=True)
             return
@@ -170,5 +170,5 @@ command.add_handler(
     MessageHandler(list_handler, command.filter & filters.me)
 )
 command.add_handler(
-    CallbackQueryHandler(list_callback, filters.regex(r"^fur:"))
+    CallbackQueryHandler(list_callback, filters.regex(r"^(?:[a-z0-9-]+|v:[0-9.]+|v:latest|b)$"))
 )
