@@ -147,10 +147,12 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
             await callback.answer("Сообщение недоступно.", show_alert=True)
             return
 
-        first_line = (callback.message.text or "").splitlines()[0]
-        if not first_line.startswith("Модуль: "):
+        message_lines = (callback.message.text or "").splitlines()
+        if not message_lines or not message_lines[0].startswith("Модуль: "):
             await callback.answer("Не удалось определить модуль.", show_alert=True)
             return
+
+        first_line = message_lines[0]
 
         module_id = first_line.removeprefix("Модуль: ").strip()
         version = data.removeprefix("v:")
