@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
@@ -9,7 +11,7 @@ from .common import get_args, restart_after_message
 
 
 async def update_handler(client: Client, message: Message) -> None:
-    fear_client = Module.castUser(client).fear
+    fear_client = cast(Any, Module.castUser(client).fear)
     manager = fear_client.module_manager
     args = get_args(message)
 
