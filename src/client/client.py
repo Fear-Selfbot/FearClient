@@ -8,6 +8,7 @@ from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from config import config
+from src.fur.manager import ModuleManager
 from src.loader.loader import ModuleLoader
 
 from .utils.createInstance import create_bot, create_user
@@ -26,13 +27,19 @@ class FearClient(BaseFearClient):
         self.password = password
 
         self.bot_token: str
-
         self.startup: bool = True
 
         self.restart_message: Message | None = None
         self.restart_task: Task | None = None
 
-        self.loader = ModuleLoader(config.MODULES_DIR)
+        self.module_manager = ModuleManager(
+            modules_dir=config.MODULES_DIR / "fur",
+            data_dir=config.DATA_DIR,
+        )
+        self.loader = ModuleLoader(
+            modules_path=config.MODULES_DIR,
+            module_manager=self.module_manager,
+        )
 
     @property
     def clients(self) -> list[Client]:
@@ -82,8 +89,7 @@ class FearClient(BaseFearClient):
         finally:
             log.info("Fear has stopped")
 
-    async def _scheduled_restart(self):
-
+    async def _scheduled_restart(self) -> None:
         await asyncio.gather(
             *(client.stop(block=True, clear_handlers=True) for client in self.clients)
         )
@@ -99,7 +105,7 @@ class FearClient(BaseFearClient):
             )
             self.restart_message = None
 
-    def _create_restart_task(self):
+    def _create_restart_task(self) -> None:
         if self.restart_task is None or self.restart_task.done():
             self.restart_task = asyncio.create_task(self._scheduled_restart())
 
