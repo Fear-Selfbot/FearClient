@@ -139,6 +139,32 @@ class ModuleLoader(ModuleLoaderInterface):
                 self._add_legacy_dependency_paths(self.dependency_path)
             return
 
+        dependency_root = self.module_manager.storage.dependencies_dir.resolve()
+
+        # A restart reloads modules inside the same interpreter. Remove cached
+        # imports that came from old FUR environments before exposing new ones.
+        for name, imported in tuple(sys.modules.items()):
+            imported_paths: list[Path] = []
+            file_path = getattr(imported, "__file__", None)
+            if file_path:
+                imported_paths.append(Path(file_path))
+
+            package_path = getattr(imported, "__path__", None)
+            if package_path:
+                imported_paths.extend(Path(value) for value in package_path)
+
+            if any(
+                self._is_relative_to(path, dependency_root)
+                for path in imported_paths
+            ):
+                del sys.modules[name]
+
+        sys.path[:] = [
+            entry
+            for entry in sys.path
+            if not self._is_relative_to(Path(entry or ".").resolve(), dependency_root)
+        ]
+
         site_packages: list[Path] = []
 
         for module_id, version in sorted(self.module_manager.installed().items()):
@@ -167,6 +193,14 @@ class ModuleLoader(ModuleLoaderInterface):
                 sys.path.insert(0, value)
 
         importlib.invalidate_caches()
+
+    @staticmethod
+    def _is_relative_to(path: Path, parent: Path) -> bool:
+        try:
+            path.resolve().relative_to(parent)
+        except (OSError, ValueError):
+            return False
+        return True
 
     @staticmethod
     def _add_legacy_dependency_paths(dependency_root: Path) -> None:
