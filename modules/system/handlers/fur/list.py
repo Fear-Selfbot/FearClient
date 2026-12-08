@@ -152,15 +152,22 @@ async def _list_callback(
 
         if is_bot:
             await callback.answer("Команда подготовлена.")
-            await message.reply_text(
+            await message.answer(
                 f"Отправь эту команду для установки:\n"
                 f"`{prefix}fins {module_id}@{version}`",
                 parse_mode=ParseMode.MARKDOWN,
             )
         else:
             await callback.answer("Команда отправлена сообщением.")
-            await message.reply_text(f"{prefix}fins {module_id}@{version}")
+            await message.answer(f"{prefix}fins {module_id}@{version}")
 
+        if message.business_connection_id:
+            await client.delete_business_messages(
+                business_connection_id=message.business_connection_id,
+                message_ids=message.id,
+            )
+        else:
+            await message.delete()
         return
 
     await _show_versions(callback, manager, data)
