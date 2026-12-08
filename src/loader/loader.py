@@ -130,6 +130,8 @@ class ModuleLoader(ModuleLoaderInterface):
                         f"{version.replace('.', '_')}_g{generation}"
                     )
 
+                    self._purge_local_module_imports(module_dirs)
+
                     log.debug(
                         "Importing FUR module %s@%s from %s",
                         module_id,
