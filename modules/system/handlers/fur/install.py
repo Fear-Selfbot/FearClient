@@ -21,6 +21,7 @@ async def install_handler(client: Client, message: Message) -> None:
     module_id = args[0].lower()
 
     try:
+        await fear_client.module_manager.refresh()
         version = await fear_client.module_manager.install(module_id)
     except ModuleInstallError as exc:
         await message.edit(f"Не удалось установить `{module_id}`:\n{exc}")
