@@ -1,10 +1,10 @@
 from typing import Any, cast
 
+from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
-from fearModule import ClientType, Command, Module
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
 from .common import get_args, restart_after_message

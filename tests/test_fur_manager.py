@@ -20,7 +20,6 @@ from src.fur.manager import ModuleManager
 from src.fur.models import ModuleEntry, ModuleVersion, Package, Registry
 from src.fur.registry import RegistryClient
 
-
 MODULE_ID = "music-searcher"
 VERSION_1 = "1.0.0"
 VERSION_2 = "1.1.0"

@@ -7,7 +7,7 @@ import logging
 import sys
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fearModule import Module
 from fearModule.client import FearClient

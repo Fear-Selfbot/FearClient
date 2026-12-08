@@ -1,9 +1,8 @@
 from typing import Any, cast
 
+from fearModule import Module
 from pyrogram import Client
 from pyrogram.types import Message
-
-from fearModule import Module
 
 
 def get_args(message: Message) -> list[str]:
