@@ -202,13 +202,13 @@ async def test_install_rejects_unknown_module(manager: ModuleManager) -> None:
         await manager.install("unknown-module")
 
     assert manager.installed() == {}
-    assert manager.test_downloader.downloaded == []
+    assert cast(FakeDownloader, manager.downloader).downloaded == []
 
 
 async def test_failed_download_does_not_change_storage(
     manager: ModuleManager,
 ) -> None:
-    manager.test_downloader.fail = True
+    cast(FakeDownloader, manager.downloader).fail = True
 
     with pytest.raises(OSError, match="simulated download failure"):
         await manager.install(MODULE_ID)
@@ -236,10 +236,10 @@ async def test_update_keeps_previous_version_and_activates_new_one(
 
 async def test_update_current_version_is_noop(manager: ModuleManager) -> None:
     await manager.install(MODULE_ID)
-    download_count = len(manager.test_downloader.downloaded)
+    download_count = len(cast(FakeDownloader, manager.downloader).downloaded)
 
     assert await manager.update(MODULE_ID) == VERSION_1
-    assert len(manager.test_downloader.downloaded) == download_count
+    assert len(cast(FakeDownloader, manager.downloader).downloaded) == download_count
 
 
 async def test_update_rejects_uninstalled_module(manager: ModuleManager) -> None:
@@ -295,4 +295,4 @@ async def test_concurrent_install_is_serialized(manager: ModuleManager) -> None:
     errors = [result for result in results if isinstance(result, Exception)]
     assert len(errors) == 1
     assert isinstance(errors[0], ModuleAlreadyInstalledError)
-    assert len(manager.test_downloader.downloaded) == 1
+    assert len(cast(FakeDownloader, manager.downloader).downloaded) == 1
