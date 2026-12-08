@@ -7,16 +7,25 @@ from pyrogram.types import Message
 
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
-from .common import get_args, restart_after_message
+from .common import get_args, restart_after_bot_message, restart_after_message
+from .list import _owner_filter
 
 
-async def update_handler(client: Client, message: Message) -> None:
-    fear_client = cast(Any, Module.castUser(client).fear)
-    manager = fear_client.module_manager
+async def _update_handler(
+    client: Client,
+    message: Message,
+    *,
+    is_bot: bool,
+) -> None:
+    fear_client = (
+        Module.castBot(client) if is_bot else Module.castUser(client)
+    )
+    manager = cast(Any, fear_client.fear).module_manager
     args = get_args(message)
+    prefix = "/" if is_bot else "."
 
     if len(args) > 1:
-        await message.edit("Использование: `.fupd [module_id]`")
+        await message.edit(f"Использование: `{prefix}fupd [module_id]`")
         return
 
     try:
@@ -27,7 +36,6 @@ async def update_handler(client: Client, message: Message) -> None:
 
     installed = manager.installed()
     targets = [args[0].lower()] if args else sorted(installed)
-
     if not targets:
         await message.edit("Нет установленных модулей для обновления.")
         return
@@ -38,7 +46,6 @@ async def update_handler(client: Client, message: Message) -> None:
 
     for module_id in targets:
         previous_version = installed.get(module_id)
-
         if previous_version is None:
             failed.append(f"{module_id}: не установлен")
             continue
@@ -64,20 +71,31 @@ async def update_handler(client: Client, message: Message) -> None:
         lines.extend(["", "**Ошибки:**", *[f"• {item}" for item in failed]])
 
     if updated:
-        await restart_after_message(
-            client,
-            message,
-            "\n".join(lines) + "\n\nПерезапускаю FearClient...",
-        )
+        text = "\n".join(lines) + "\n\nПерезапускаю FearClient..."
+        if is_bot:
+            await restart_after_bot_message(client, message, text)
+        else:
+            await restart_after_message(client, message, text)
     else:
         await message.edit("\n".join(lines))
 
 
+async def update_handler(client: Client, message: Message) -> None:
+    await _update_handler(client, message, is_bot=False)
+
+
+async def update_bot_handler(client: Client, message: Message) -> None:
+    await _update_handler(client, message, is_bot=True)
+
+
 command = Command(
-    "fupd",
-    ".",
-    "Update one module or all installed modules",
-    ClientType.USER,
+    "fupd", ".", "Update one module or all installed modules", ClientType.USER
 )
-handler = MessageHandler(update_handler, command.filter & filters.me)
-command.add_handler(handler)
+command.add_handler(MessageHandler(update_handler, command.filter & filters.me))
+
+bot_command = Command(
+    "fupd", "/", "Update one module or all installed modules", ClientType.BOT
+)
+bot_command.add_handler(
+    MessageHandler(update_bot_handler, bot_command.filter & _owner_filter())
+)
