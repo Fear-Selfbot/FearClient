@@ -1,0 +1,127 @@
+# FearClient
+
+FearClient is a modular Telegram userbot built on [Kurigram](https://github.com/KurimuzonAkuma/pyrogram) and the [fearModule SDK](https://github.com/Fear-Selfbot/fearModule). It runs a user client together with a companion bot and supports built-in modules as well as third-party modules distributed through the Fear User Repository (FUR).
+
+> FearClient is under active development. APIs, module behavior, and setup instructions may change.
+
+## Features
+
+- **Modular runtime** — load built-in and installed modules, register their handlers, and reload the module runtime.
+- **FUR package manager** — browse published modules, install specific versions, update modules, and remove installed packages.
+- **Version-isolated dependencies** — each installed FUR module gets its own Python dependency environment.
+- **Safer package installation** — archive integrity checks, SHA-256 verification for registry packages, ZIP path and file-type validation, and transactional activation with rollback.
+- **User and bot commands** — manage modules from the user client or through owner-restricted commands in the companion bot.
+
+## Requirements
+
+- Python 3.14 or newer
+- [uv](https://docs.astral.sh/uv/)
+- Telegram API credentials from [my.telegram.org](https://my.telegram.org)
+
+## Installation
+
+Clone the repository and install the locked dependencies:
+
+```bash
+git clone https://github.com/Fear-Selfbot/FearClient.git
+cd FearClient
+uv sync --locked
+```
+
+Create your local environment file:
+
+```bash
+cp .env.example .env
+```
+
+Set the required values in `.env`:
+
+| Variable | Description |
+| --- | --- |
+| `API_ID` | Telegram application API ID |
+| `API_HASH` | Telegram application API hash |
+| `PHONE` | Phone number of the Telegram account |
+| `PASSWORD` | Telegram two-step verification password, if configured |
+| `NAME` | Session/client name |
+| `LOG_LEVEL` | Logging level. Defaults to `INFO`. |
+
+Proxy settings are optional:
+
+| Variable | Description |
+| --- | --- |
+| `PROXY_TYPE` | `http` or `socks5` |
+| `PROXY_HOST` | Proxy hostname |
+| `PROXY_PORT` | Proxy port |
+| `PROXY_USER` | Proxy username, if required |
+| `PROXY_PASSWORD` | Proxy password, if required |
+
+Start FearClient:
+
+```bash
+uv run main.py
+```
+
+On the first startup, the user client begins Telegram QR authentication. Follow the prompts in the terminal and complete the login flow. Keep your `.env` file and the generated `.data` directory private: they may contain credentials, session data, and other local state.
+
+## Commands
+
+Commands below are available in the user client. The companion bot exposes the FUR management commands with a `/` prefix and restricts them to the account owner.
+
+| Command | Description |
+| --- | --- |
+| `.help` | Show commands registered by loaded modules |
+| `.reload` | Reload the module runtime |
+| `.flist` | Browse modules and available versions in FUR |
+| `.fins <module_id[@version]>` | Install a module, optionally selecting a version |
+| `.fupd [module_id]` | Update one installed module or all installed modules |
+| `.frem <module_id>` | Remove an installed module |
+
+Use `.fins module_id` to install the latest published version, or `.fins module_id@1.2.3` to install a specific version. The `.flist` command provides an interactive module and version browser.
+
+## FUR ecosystem
+
+FUR is the package distribution system for FearClient modules. A published module contains a manifest and a locked dependency specification. Releases are versioned, and the registry stores archive checksums.
+
+- [Fear User Repository](https://github.com/Fear-Selfbot/Fear-User-Repository)
+- [fearModule SDK](https://github.com/Fear-Selfbot/fearModule)
+- [Module template](https://github.com/Fear-Selfbot/Fear-Module-Template)
+
+For module authors, start with the template repository and its build instructions. Modules should be packaged and validated before being published to FUR.
+
+## Project structure
+
+```text
+FearClient/
+├── main.py              # Application entry point
+├── config.py            # Environment-based configuration
+├── modules/             # Built-in modules
+│   └── system/          # Help, reload, and FUR commands
+├── src/
+│   ├── client/          # User and companion bot clients
+│   ├── fur/             # FUR registry, download, install, and storage
+│   └── loader/          # Built-in and FUR module runtime
+├── tests/               # Automated tests
+├── .env.example         # Environment variable template
+├── pyproject.toml
+└── uv.lock
+```
+
+## Development
+
+Install development dependencies and run the test suite:
+
+```bash
+uv sync --locked --all-groups
+uv run pytest
+```
+
+Run Ruff checks:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+```
+
+## License
+
+No license has been specified yet. Until a license is added to the repository, all rights remain with the copyright holder.
