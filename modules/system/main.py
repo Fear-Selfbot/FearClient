@@ -22,6 +22,7 @@ class System(Module):
                 reload.command,
                 fur.list.command(),
                 *fur.commands,
+                *fur.bot_commands,
             ]
         )
 
