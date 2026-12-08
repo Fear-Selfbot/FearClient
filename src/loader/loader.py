@@ -41,11 +41,13 @@ class ModuleLoader(ModuleLoaderInterface):
         self.modules: list[Module] = []
         self._loaded_modules: list[Module] = []
         self._loaded_import_names: set[str] = set()
+        self._generation = 0
 
     def load(self, client: FearClient) -> list[Module]:
         """Load all module sources and return their instances."""
         modules, import_names = self._load_modules(client)
         self.modules = modules
+        self._loaded_modules = modules
         self._loaded_import_names = import_names
         return modules
 
@@ -55,6 +57,8 @@ class ModuleLoader(ModuleLoaderInterface):
     ) -> tuple[list[Module], set[str]]:
         modules: list[Module] = []
         import_names: set[str] = set()
+        self._generation += 1
+        generation = self._generation
 
         try:
             self._prepare_dependency_paths()
@@ -65,12 +69,11 @@ class ModuleLoader(ModuleLoaderInterface):
                 if module_id.startswith(".") or module_id == "fur":
                     continue
 
-                import_name = f"modules.{module_id}"
-                self._purge_imports(import_name)
+                import_name = f"fear_builtin_{module_id}_g{generation}"
                 import_names.add(import_name)
 
                 log.debug("Importing built-in module %s", main_file)
-                imported = importlib.import_module(f"{import_name}.main")
+                imported = self._import_fur_module(import_name, main_file)
                 modules.extend(self._instantiate_modules(imported, client))
 
             if self.module_manager is not None:
@@ -105,9 +108,8 @@ class ModuleLoader(ModuleLoaderInterface):
 
                     import_name = (
                         f"fear_fur_{module_id.replace('-', '_')}_"
-                        f"{version.replace('.', '_')}"
+                        f"{version.replace('.', '_')}_g{generation}"
                     )
-                    self._purge_imports(import_name)
 
                     log.debug(
                         "Importing FUR module %s@%s from %s",
@@ -329,7 +331,8 @@ class ModuleLoader(ModuleLoaderInterface):
             raise
 
         self._unload_instances(previous)
-        self._purge_imports(*previous_import_names)
+        stale_import_names = previous_import_names - import_names
+        self._purge_imports(*stale_import_names)
 
         self.modules = loaded
         self._loaded_modules = loaded
