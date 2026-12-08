@@ -67,10 +67,10 @@ class ModuleLoader(ModuleLoaderInterface):
 
                 import_name = f"modules.{module_id}"
                 self._purge_imports(import_name)
+                import_names.add(import_name)
 
                 log.debug("Importing built-in module %s", main_file)
                 imported = importlib.import_module(f"{import_name}.main")
-                import_names.add(import_name)
                 modules.extend(self._instantiate_modules(imported, client))
 
             if self.module_manager is not None:
@@ -208,31 +208,36 @@ class ModuleLoader(ModuleLoaderInterface):
     ) -> list[Module]:
         instances: list[Module] = []
 
-        for _, cls in inspect.getmembers(imported, inspect.isclass):
-            if (
-                issubclass(cls, Module)
-                and cls is not Module
-                and cls.__module__ == imported.__name__
-            ):
-                instance = cls(client)
-                try:
-                    instance.on_load()
-                except Exception:
+        try:
+            for _, cls in inspect.getmembers(imported, inspect.isclass):
+                if (
+                    issubclass(cls, Module)
+                    and cls is not Module
+                    and cls.__module__ == imported.__name__
+                ):
+                    instance = cls(client)
                     try:
-                        instance.on_unload()
+                        instance.on_load()
                     except Exception:
-                        log.exception(
-                            "Failed to clean up partially loaded module %s",
-                            cls.__name__,
-                        )
-                    raise
+                        try:
+                            instance.on_unload()
+                        except Exception:
+                            log.exception(
+                                "Failed to clean up partially loaded module %s",
+                                cls.__name__,
+                            )
+                        raise
 
-                instances.append(instance)
-                log.info(
-                    "Loaded module %s v%s",
-                    instance.name,
-                    instance.version,
-                )
+                    instances.append(instance)
+                    log.info(
+                        "Loaded module %s v%s",
+                        instance.name,
+                        instance.version,
+                    )
+
+        except Exception:
+            ModuleLoader._unload_instances(instances)
+            raise
 
         return instances
 
