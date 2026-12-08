@@ -1,22 +1,39 @@
-from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
-from pyrogram.enums import ParseMode
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
+from fearModule import ClientType, Command, Module
+from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
-async def test_handler(client: Client, message: Message) -> None:
-    client = Module.castUser(client)
-
-    if message.chat:
-        await message.edit("**Заглушка для .frem**", parse_mode=ParseMode.MARKDOWN)
+from .common import get_args, restart_after_message
 
 
-command = Command("frem", ".", "Remove a Fear module", ClientType.USER)
+async def remove_handler(client: Client, message: Message) -> None:
+    fear_client = Module.castUser(client).fear
+    args = get_args(message)
 
-handler = MessageHandler(
-    test_handler,
-    command.filter & filters.me,
-)
+    if len(args) != 1:
+        await message.edit("Использование: `.frem <module_id>`")
+        return
 
+    module_id = args[0].lower()
+
+    try:
+        await fear_client.module_manager.remove(module_id)
+    except ModuleNotInstalledError:
+        await message.edit(f"Модуль `{module_id}` не установлен.")
+        return
+    except ModuleInstallError as exc:
+        await message.edit(f"Не удалось удалить `{module_id}`:\n{exc}")
+        return
+
+    await restart_after_message(
+        client,
+        message,
+        f"Модуль `{module_id}` удалён. Перезапускаю FearClient...",
+    )
+
+
+command = Command("frem", ".", "Remove an installed module", ClientType.USER)
+handler = MessageHandler(remove_handler, command.filter & filters.me)
 command.add_handler(handler)
