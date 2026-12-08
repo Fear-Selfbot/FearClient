@@ -35,11 +35,32 @@ async def install_handler(client: Client, message: Message) -> None:
     if version == "latest":
         version = None
 
+    stages = [
+        "Скачивание архива и проверка SHA256",
+        "Проверка архива и распаковка",
+        "Установка зависимостей",
+        "Активация модуля",
+    ]
+
     async def report_progress(stage: str) -> None:
-        await message.edit(
-            f"**Установка {module_id}**\n\n"
-            f"⏳ {stage}..."
-        )
+        current = stages.index(stage)
+        lines = [
+            f"**Установка {module_id}**",
+            "",
+            "✅ Реестр FUR обновлён",
+        ]
+
+        for index, name in enumerate(stages):
+            if index < current:
+                marker = "✅"
+            elif index == current:
+                marker = "⏳"
+            else:
+                marker = "▫️"
+
+            lines.append(f"{marker} {name}")
+
+        await message.edit("\\n".join(lines))
 
     try:
         await message.edit(
