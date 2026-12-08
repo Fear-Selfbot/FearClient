@@ -49,11 +49,12 @@ async def _install_handler(
     if version == "latest":
         version = None
 
-    status_message = (
-        await message.reply_text(f"**Установка {module_id}**\n\n⏳ Обновление реестра FUR...")
-        if is_bot
-        else message
-    )
+    status_message = message
+    if is_bot:
+        status_message = await message.reply_text(
+            f"**Установка {module_id}**\n\n"
+            "⏳ Обновление реестра FUR..."
+        )
     stages = [
         "Скачивание архива и проверка SHA256",
         "Проверка архива и распаковка",
