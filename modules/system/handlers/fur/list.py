@@ -29,21 +29,15 @@ def _modules_keyboard(manager: Any) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
-async def _show_modules(
-    message: Message,
-    manager: Any,
-    *,
-    edit: bool = True,
-) -> None:
+async def _show_modules(message: Message, manager: Any) -> None:
     installed = manager.installed()
     registry = manager.registry.list_modules()
 
     if not registry:
-        text = "В FUR пока нет опубликованных модулей."
-        if edit:
-            await message.edit(text, reply_markup=None)
-        else:
-            await message.reply_text(text)
+        await message.edit(
+            "В FUR пока нет опубликованных модулей.",
+            reply_markup=None,
+        )
         return
 
     text = (
@@ -52,12 +46,11 @@ async def _show_modules(
         f"Опубликовано модулей: **{len(registry)}**\n"
         f"Установлено: **{len(installed)}**"
     )
-    keyboard = _modules_keyboard(manager)
 
-    if edit:
-        await message.edit(text, reply_markup=keyboard)
-    else:
-        await message.reply_text(text, reply_markup=keyboard)
+    await message.edit(
+        text,
+        reply_markup=_modules_keyboard(manager),
+    )
 
 
 async def _show_versions(
@@ -93,7 +86,7 @@ async def _show_versions(
         [
             InlineKeyboardButton(
                 f"latest ({entry.latest})",
-                callback_data=f"fur:version:{module_id}:latest",
+                callback_data="v:latest",
             )
         ]
     )
@@ -113,7 +106,7 @@ async def _show_versions(
     )
 
     await callback.message.edit(
-        f"**Модуль {module_id}**\n\n"
+        f"Модуль: {module_id}\n\n"
         f"Последняя версия: {entry.latest}\n"
         f"{status}\n\n"
         "Выбери версию. Нажатие отправит готовую команду установки.",
@@ -149,20 +142,25 @@ async def list_callback(client: Client, callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    if data.startswith("fur:module:"):
-        module_id = data.removeprefix("fur:module:")
-        await _show_versions(callback, manager, module_id)
-        return
-
-    if data.startswith("fur:version:"):
-        _, _, module_id, version = data.split(":", maxsplit=3)
+    if data.startswith("v:"):
         if callback.message is None:
             await callback.answer("Сообщение недоступно.", show_alert=True)
             return
 
+        first_line = (callback.message.text or "").splitlines()[0]
+        if not first_line.startswith("Модуль: "):
+            await callback.answer("Не удалось определить модуль.", show_alert=True)
+            return
+
+        module_id = first_line.removeprefix("Модуль: ").strip()
+        version = data.removeprefix("v:")
         command_text = f".fins {module_id}@{version}"
+
         await callback.answer("Команда отправлена сообщением.")
         await callback.message.reply_text(command_text)
+        return
+
+    await _show_versions(callback, manager, data)
 
 
 command = Command("flist", ".", "List modules available in FUR", ClientType.USER)
@@ -170,5 +168,8 @@ command.add_handler(
     MessageHandler(list_handler, command.filter & filters.me)
 )
 command.add_handler(
-    CallbackQueryHandler(list_callback, filters.regex(r"^(?:[a-z0-9-]+|v:[0-9.]+|v:latest|b)$"))
+    CallbackQueryHandler(
+        list_callback,
+        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+    )
 )
