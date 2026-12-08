@@ -38,17 +38,13 @@ async def _show_modules(
     message: Message,
     manager: Any,
     *,
-    is_bot: bool = False,
 ) -> None:
     installed = manager.installed()
     registry = manager.registry.list_modules()
 
     if not registry:
         text = "В FUR пока нет опубликованных модулей."
-        if is_bot:
-            await message.reply_text(text)
-        else:
-            await message.edit(text, reply_markup=None)
+        await message.edit(text, reply_markup=None)
         return
 
     text = (
@@ -57,10 +53,7 @@ async def _show_modules(
         f"Опубликовано модулей: **{len(registry)}**\n"
         f"Установлено: **{len(installed)}**"
     )
-    if is_bot:
-        await message.reply_text(text, reply_markup=_modules_keyboard(manager))
-    else:
-        await message.edit(text, reply_markup=_modules_keyboard(manager))
+    await message.edit(text, reply_markup=_modules_keyboard(manager))
 
 
 async def _show_versions(
@@ -120,7 +113,8 @@ async def list_bot_handler(client: Client, message: Message) -> None:
     except ModuleInstallError as exc:
         await message.reply_text(f"Не удалось получить реестр FUR:\n{exc}")
         return
-    await _show_modules(message, manager, is_bot=True)
+    status = await message.reply_text("Загружаю каталог FUR...")
+    await _show_modules(status, manager)
 
 
 async def _list_callback(
@@ -142,7 +136,7 @@ async def _list_callback(
         and callback.message is not None
         and (callback.message.text or "").startswith("Модуль: ")
     ):
-        await _show_modules(callback.message, manager, is_bot=is_bot)
+        await _show_modules(callback.message, manager)
         await callback.answer()
         return
 
@@ -158,8 +152,14 @@ async def _list_callback(
         module_id = message_lines[0].removeprefix("Модуль: ").strip()
         version = data.removeprefix("v:")
         prefix = "/" if is_bot else "."
-        await callback.answer("Команда отправлена сообщением.")
-        await callback.message.reply_text(f"{prefix}fins {module_id}@{version}")
+        if is_bot:
+            await callback.answer("Команда подготовлена.")
+            await callback.message.reply_text(
+                f"Отправь эту команду для установки: {prefix}fins {module_id}@{version}"
+            )
+        else:
+            await callback.answer("Команда отправлена сообщением.")
+            await callback.message.reply_text(f"{prefix}fins {module_id}@{version}")
         return
 
     await _show_versions(callback, manager, data)
@@ -179,7 +179,7 @@ def get_user() -> User:
     raise NotImplementedError("Define user client in 'on_load()' method")
 
 
-def _owner_filter() -> filters.Filter:
+def _owner_filter():
     return filters.create(
         lambda _, client, update: (
             update.from_user is not None
