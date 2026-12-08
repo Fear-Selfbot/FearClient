@@ -3,9 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from src.fur.archive import ModuleArchive
+from src.fur.dependencies import DependencyManager
+from src.fur.downloader import ModuleDownloader
 from src.fur.exceptions import (
     ModuleAlreadyInstalledError,
     ModuleNotFoundError,
@@ -137,13 +141,10 @@ def manager(tmp_path: Path) -> ModuleManager:
         modules_dir=tmp_path / "modules",
         data_dir=data_dir,
         registry=registry,
-        downloader=downloader,
-        archive=archive,
-        dependencies=dependencies,
+        downloader=cast(ModuleDownloader, downloader),
+        archive=cast(ModuleArchive, archive),
+        dependencies=cast(DependencyManager, dependencies),
     )
-    instance.test_downloader = downloader
-    instance.test_archive = archive
-    instance.test_dependencies = dependencies
     return instance
 
 
@@ -193,7 +194,7 @@ async def test_install_rejects_duplicate_module(manager: ModuleManager) -> None:
     with pytest.raises(ModuleAlreadyInstalledError):
         await manager.install(MODULE_ID)
 
-    assert len(manager.test_downloader.downloaded) == 1
+    assert len(cast(FakeDownloader, manager.downloader).downloaded) == 1
 
 
 async def test_install_rejects_unknown_module(manager: ModuleManager) -> None:
@@ -251,7 +252,7 @@ async def test_failed_update_rolls_back_only_new_version(
 ) -> None:
     await manager.install(MODULE_ID)
     manager.registry.registry = make_registry(latest=VERSION_2)
-    manager.test_dependencies.fail_version = VERSION_2
+    cast(FakeDependencies, manager.dependencies).fail_version = VERSION_2
 
     with pytest.raises(ModuleTransactionError, match="simulated dependency"):
         await manager.update(MODULE_ID)
