@@ -17,31 +17,32 @@ async def _remove_handler(
     *,
     is_bot: bool,
 ) -> None:
-    fear_client = (
-        Module.castBot(client) if is_bot else Module.castUser(client)
-    )
+    fear_client = Module.castBot(client) if is_bot else Module.castUser(client)
     fear_client = cast(Any, fear_client.fear)
     args = get_args(message)
     prefix = "/" if is_bot else "."
 
     if len(args) != 1:
-        await message.edit(f"Использование: `{prefix}frem <module_id>`")
+        text = f"Использование: `{prefix}frem <module_id>`"
+        await message.reply_text(text) if is_bot else await message.edit(text)
         return
 
     module_id = args[0].lower()
-
     try:
         await fear_client.module_manager.remove(module_id)
     except ModuleNotInstalledError:
-        await message.edit(f"Модуль `{module_id}` не установлен.")
+        text = f"Модуль `{module_id}` не установлен."
+        await message.reply_text(text) if is_bot else await message.edit(text)
         return
     except ModuleInstallError as exc:
-        await message.edit(f"Не удалось удалить `{module_id}`:\n{exc}")
+        text = f"Не удалось удалить `{module_id}`:\n{exc}"
+        await message.reply_text(text) if is_bot else await message.edit(text)
         return
 
     text = f"Модуль `{module_id}` удалён. Перезапускаю FearClient..."
     if is_bot:
-        await restart_after_bot_message(client, message, text)
+        status = await message.reply_text(text)
+        await restart_after_bot_message(client, status, text)
     else:
         await restart_after_message(client, message, text)
 
