@@ -1,8 +1,10 @@
+
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -15,9 +17,11 @@ log = logging.getLogger(__name__)
 DEFAULT_TIMEOUT: Final = 600.0
 OUTPUT_LIMIT: Final = 4000
 
+_VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
 
 class DependencyManager:
-    """Manage isolated Python environments for Fear modules."""
+    """Manage isolated environments for individual module versions."""
 
     def __init__(
         self,
@@ -29,57 +33,80 @@ class DependencyManager:
         if timeout <= 0:
             raise ValueError("Timeout must be greater than zero")
 
-        self.dependencies_dir = Path(dependencies_dir).resolve()
+        dependencies_dir = Path(dependencies_dir)
+
+        if dependencies_dir.is_symlink():
+            raise DependencyInstallError("Dependencies directory cannot be a symlink")
+
+        self.dependencies_dir = dependencies_dir.resolve()
         self.uv_executable = uv_executable
         self.python = str(python or sys.executable)
         self.timeout = timeout
 
-    def get_environment_path(self, module_id: str) -> Path:
+    def get_environment_path(
+        self,
+        module_id: str,
+        version: str,
+    ) -> Path:
         self._validate_module_id(module_id)
-        return self.dependencies_dir / module_id
+        self._validate_version(version)
 
-    def get_python_path(self, module_id: str) -> Path:
-        environment = self.get_environment_path(module_id)
+        module_root = self.dependencies_dir / module_id
+
+        if module_root.is_symlink():
+            raise DependencyInstallError(
+                f"Module environment directory cannot be a symlink: {module_root}"
+            )
+
+        return module_root / version
+
+    def get_python_path(
+        self,
+        module_id: str,
+        version: str,
+    ) -> Path:
+        environment = self.get_environment_path(module_id, version)
 
         if sys.platform == "win32":
             return environment / "Scripts" / "python.exe"
 
         return environment / "bin" / "python"
 
-    def is_installed(self, module_id: str) -> bool:
-        environment = self.get_environment_path(module_id)
-        python = self.get_python_path(module_id)
+    def is_installed(
+        self,
+        module_id: str,
+        version: str,
+    ) -> bool:
+        environment = self.get_environment_path(module_id, version)
+        python = self.get_python_path(module_id, version)
+        config = environment / "pyvenv.cfg"
 
         return (
             environment.is_dir()
             and not environment.is_symlink()
-            and (environment / "pyvenv.cfg").is_file()
+            and config.is_file()
+            and not config.is_symlink()
             and python.is_file()
         )
 
     async def install(
         self,
         module_id: str,
+        version: str,
         module_dir: Path,
     ) -> Path:
-        """Install locked dependencies into the module's isolated environment."""
+        """Install locked dependencies into a version-specific environment."""
         self._validate_module_id(module_id)
+        self._validate_version(version)
 
         module_dir = self._validate_module_directory(module_dir)
-        environment = self.get_environment_path(module_id)
+        environment = self.get_environment_path(module_id, version)
 
-        if environment.is_symlink():
-            raise DependencyInstallError(
-                f"Environment cannot be a symlink: {environment}"
-            )
-
-        if environment.exists() and not environment.is_dir():
-            raise DependencyInstallError(
-                f"Environment path is not a directory: {environment}"
-            )
+        if environment.exists() or environment.is_symlink():
+            raise DependencyInstallError(f"Environment already exists: {environment}")
 
         try:
-            self.dependencies_dir.mkdir(parents=True, exist_ok=True)
+            environment.parent.mkdir(parents=True, exist_ok=True)
 
             await self._run_uv(
                 module_dir=module_dir,
@@ -90,16 +117,29 @@ class DependencyManager:
             raise
         except OSError as exc:
             raise DependencyInstallError(
-                f"Failed to prepare environment for {module_id}: {exc}"
+                f"Failed to prepare environment for {module_id}@{version}: {exc}"
             ) from exc
 
-        log.info("Installed dependencies for module %s", module_id)
+        if not self.is_installed(module_id, version):
+            raise DependencyInstallError(
+                f"uv did not create a valid environment: {environment}"
+            )
+
+        log.info(
+            "Installed dependencies for %s@%s",
+            module_id,
+            version,
+        )
 
         return environment
 
-    async def remove(self, module_id: str) -> None:
-        """Remove a module's isolated environment."""
-        environment = self.get_environment_path(module_id)
+    async def remove(
+        self,
+        module_id: str,
+        version: str,
+    ) -> None:
+        """Remove a specific module version environment."""
+        environment = self.get_environment_path(module_id, version)
 
         if not environment.exists() and not environment.is_symlink():
             return
@@ -109,14 +149,28 @@ class DependencyManager:
                 f"Refusing to remove symlink environment: {environment}"
             )
 
+        if not environment.is_dir():
+            raise DependencyInstallError(
+                f"Environment is not a directory: {environment}"
+            )
+
         try:
             await asyncio.to_thread(shutil.rmtree, environment)
         except OSError as exc:
             raise DependencyInstallError(
-                f"Failed to remove environment for {module_id}: {exc}"
+                f"Failed to remove environment for {module_id}@{version}: {exc}"
             ) from exc
 
-        log.info("Removed dependency environment for module %s", module_id)
+        try:
+            environment.parent.rmdir()
+        except OSError:
+            pass
+
+        log.info(
+            "Removed dependency environment for %s@%s",
+            module_id,
+            version,
+        )
 
     async def _run_uv(
         self,
@@ -153,7 +207,7 @@ class DependencyManager:
             "--no-progress",
         ]
 
-        log.debug("Installing module dependencies: %s", module_dir)
+        log.debug("Installing dependencies: %s", module_dir)
 
         try:
             process = await asyncio.create_subprocess_exec(
@@ -176,19 +230,20 @@ class DependencyManager:
                 raise DependencyInstallError(
                     f"Dependency installation timed out after {self.timeout:g} seconds"
                 )
+            except asyncio.CancelledError:
+                process.kill()
+                await process.communicate()
+                raise
 
+        except DependencyInstallError:
+            raise
+        except asyncio.CancelledError:
+            raise
         except OSError as exc:
             raise DependencyInstallError(f"Failed to execute uv: {exc}") from exc
 
         if process.returncode != 0:
-            output = (
-                (stderr or stdout)
-                .decode(
-                    "utf-8",
-                    errors="replace",
-                )
-                .strip()
-            )
+            output = (stderr or stdout).decode("utf-8", errors="replace").strip()
 
             if len(output) > OUTPUT_LIMIT:
                 output = output[-OUTPUT_LIMIT:]
@@ -213,6 +268,11 @@ class DependencyManager:
             or "--" in module_id
         ):
             raise DependencyInstallError(f"Invalid module ID: {module_id!r}")
+
+    @staticmethod
+    def _validate_version(version: str) -> None:
+        if not _VERSION_PATTERN.fullmatch(version):
+            raise DependencyInstallError(f"Invalid module version: {version!r}")
 
     @staticmethod
     def _validate_module_directory(module_dir: Path) -> Path:

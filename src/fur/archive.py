@@ -37,6 +37,7 @@ CHUNK_SIZE = 1024 * 1024
 
 REQUIRED_FILES = {
     "fear-module.json",
+    "pyproject.toml",
     "uv.lock",
 }
 

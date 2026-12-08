@@ -29,8 +29,17 @@ class ModuleStorage:
         modules_dir: Path,
         data_dir: Path,
     ) -> None:
-        self.modules_dir = Path(modules_dir).resolve()
-        self.data_dir = Path(data_dir).resolve()
+        modules_dir = Path(modules_dir)
+        data_dir = Path(data_dir)
+
+        if modules_dir.is_symlink():
+            raise ModuleTransactionError("Modules directory cannot be a symlink")
+
+        if data_dir.is_symlink():
+            raise ModuleTransactionError("Data directory cannot be a symlink")
+
+        self.modules_dir = modules_dir.resolve()
+        self.data_dir = data_dir.resolve()
 
         self.dependencies_dir = self.data_dir / "module-deps"
         self.fur_dir = self.data_dir / "fur"
@@ -59,7 +68,14 @@ class ModuleStorage:
         self._validate_module_id(module_id)
         self._validate_version(version)
 
-        return self.modules_dir / module_id / version
+        module_root = self.modules_dir / module_id
+
+        if module_root.is_symlink():
+            raise ModuleTransactionError(
+                f"Module directory cannot be a symlink: {module_root}"
+            )
+
+        return module_root / version
 
     def get_dependency_dir(
         self,
@@ -70,7 +86,14 @@ class ModuleStorage:
         self._validate_module_id(module_id)
         self._validate_version(version)
 
-        return self.dependencies_dir / module_id / version
+        module_root = self.dependencies_dir / module_id
+
+        if module_root.is_symlink():
+            raise ModuleTransactionError(
+                f"Dependency directory cannot be a symlink: {module_root}"
+            )
+
+        return module_root / version
 
     def get_dependency_root(self, module_id: str) -> Path:
         """Return the directory containing all environments for a module."""
@@ -191,6 +214,11 @@ class ModuleStorage:
 
         module_root = self.modules_dir / module_id
 
+        if module_root.is_symlink():
+            raise ModuleTransactionError(
+                f"Module directory cannot be a symlink: {module_root}"
+            )
+
         if not module_root.exists():
             return []
 
@@ -253,10 +281,15 @@ class ModuleStorage:
     # ------------------------------------------------------------------
 
     def _read_state(self) -> dict[str, Any]:
+        if self.state_path.is_symlink():
+            raise ModuleTransactionError(
+                f"Invalid installation state file: {self.state_path}"
+            )
+
         if not self.state_path.exists():
             return self._empty_state()
 
-        if self.state_path.is_symlink() or not self.state_path.is_file():
+        if not self.state_path.is_file():
             raise ModuleTransactionError(
                 f"Invalid installation state file: {self.state_path}"
             )
@@ -397,7 +430,7 @@ class ModuleStorage:
     def _remove_empty_parent(path: Path) -> None:
         try:
             path.rmdir()
-        except FileNotFoundError, OSError:
+        except OSError:
             pass
 
     @staticmethod

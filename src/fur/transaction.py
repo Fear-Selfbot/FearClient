@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from .archive import ModuleArchive
-from .exceptions import ModuleTransactionError
+from .exceptions import ArchiveError, ModuleTransactionError
 from .models import Package
 from .storage import ModuleStorage
 
@@ -71,6 +71,7 @@ class ModuleTransaction:
             expected_previous_version=previous_version,
         )
 
+
     async def _apply(
         self,
         package: Package,
@@ -112,12 +113,28 @@ class ModuleTransaction:
             dependencies_created = False
 
             try:
-                await asyncio.to_thread(
-                    self.archive.extract,
-                    archive_path,
-                    module_dir,
-                    package,
+                # Extraction runs in a thread. Shield prevents cancellation
+                # from abandoning an extraction that is still writing files.
+                extraction_task = asyncio.create_task(
+                    asyncio.to_thread(
+                        self.archive.extract,
+                        archive_path,
+                        module_dir,
+                        package,
+                    )
                 )
+
+                try:
+                    await asyncio.shield(extraction_task)
+                except asyncio.CancelledError:
+                    try:
+                        await extraction_task
+                    except ArchiveError, OSError:
+                        pass
+
+                    module_created = module_dir.exists()
+                    raise
+
                 module_created = True
 
                 dependency_dir.parent.mkdir(
@@ -130,6 +147,7 @@ class ModuleTransaction:
                     module_dir,
                     dependency_dir,
                 )
+
                 dependencies_created = dependency_dir.exists()
 
                 if not dependency_dir.is_dir() or dependency_dir.is_symlink():
@@ -142,6 +160,15 @@ class ModuleTransaction:
                     package.id,
                     package.version,
                 )
+
+            except asyncio.CancelledError:
+                await self._rollback(
+                    module_dir=module_dir,
+                    dependency_dir=dependency_dir,
+                    module_created=module_created,
+                    dependencies_created=dependencies_created,
+                )
+                raise
 
             except Exception as exc:
                 await self._rollback(
@@ -165,6 +192,7 @@ class ModuleTransaction:
             )
 
             return package.version
+
 
     async def _rollback(
         self,
