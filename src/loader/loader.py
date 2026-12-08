@@ -7,7 +7,7 @@ import logging
 import sys
 from pathlib import Path, PurePosixPath
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from fearModule import Module
 from fearModule.client import FearClient
@@ -119,7 +119,6 @@ class ModuleLoader(ModuleLoaderInterface):
                     imported = self._import_fur_module(
                         import_name,
                         entrypoint,
-                        module_dir,
                     )
                     import_names.add(import_name)
                     modules.extend(self._instantiate_modules(imported, client))
@@ -179,7 +178,6 @@ class ModuleLoader(ModuleLoaderInterface):
     def _import_fur_module(
         import_name: str,
         entrypoint: Path,
-        module_dir: Path,
     ) -> ModuleType:
         spec = importlib.util.spec_from_file_location(
             import_name,
@@ -217,7 +215,18 @@ class ModuleLoader(ModuleLoaderInterface):
                 and cls.__module__ == imported.__name__
             ):
                 instance = cls(client)
-                instance.on_load()
+                try:
+                    instance.on_load()
+                except Exception:
+                    try:
+                        instance.on_unload()
+                    except Exception:
+                        log.exception(
+                            "Failed to clean up partially loaded module %s",
+                            cls.__name__,
+                        )
+                    raise
+
                 instances.append(instance)
                 log.info(
                     "Loaded module %s v%s",
