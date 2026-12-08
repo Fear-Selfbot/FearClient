@@ -118,9 +118,14 @@ async def list_bot_handler(client: Client, message: Message) -> None:
 async def _list_callback(
     client: Client,
     callback: CallbackQuery,
-    *,
-    is_bot: bool,
 ) -> None:
+    message = callback.message
+
+    if message is None or message.from_user is None:
+        await callback.answer("Сообщение недоступно.", show_alert=True)
+        return
+
+    is_bot = message.from_user.is_bot
     client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = client.fear.module_manager
     data = callback.data
@@ -129,20 +134,14 @@ async def _list_callback(
         await callback.answer("Некорректные данные кнопки.", show_alert=True)
         return
 
-    if (
-        data == "b"
-        and callback.message is not None
-        and (callback.message.text or "").startswith("Модуль: ")
-    ):
-        await _show_modules(callback.message, manager)
+    if data == "b" and (message.text or "").startswith("Модуль: "):
+        await _show_modules(message, manager)
         await callback.answer()
         return
 
     if data.startswith("v:"):
-        if callback.message is None:
-            await callback.answer("Сообщение недоступно.", show_alert=True)
-            return
-        message_lines = (callback.message.text or "").splitlines()
+        message_lines = (message.text or "").splitlines()
+
         if not message_lines or not message_lines[0].startswith("Модуль: "):
             await callback.answer("Не удалось определить модуль.", show_alert=True)
             return
@@ -150,26 +149,29 @@ async def _list_callback(
         module_id = message_lines[0].removeprefix("Модуль: ").strip()
         version = data.removeprefix("v:")
         prefix = "/" if is_bot else "."
+
         if is_bot:
             await callback.answer("Команда подготовлена.")
-            await callback.message.reply_text(
-                f"Отправь эту команду для установки:\n`{prefix}fins {module_id}@{version}`",
+            await message.reply_text(
+                f"Отправь эту команду для установки:\n"
+                f"`{prefix}fins {module_id}@{version}`",
                 parse_mode=ParseMode.MARKDOWN,
             )
         else:
             await callback.answer("Команда отправлена сообщением.")
-            await callback.message.reply_text(f"{prefix}fins {module_id}@{version}")
+            await message.reply_text(f"{prefix}fins {module_id}@{version}")
+
         return
 
     await _show_versions(callback, manager, data)
 
 
 async def list_callback(client: Client, callback: CallbackQuery) -> None:
-    await _list_callback(client, callback, is_bot=False)
+    await _list_callback(client, callback)
 
 
 async def list_bot_callback(client: Client, callback: CallbackQuery) -> None:
-    await _list_callback(client, callback, is_bot=True)
+    await _list_callback(client, callback)
 
 
 def get_user() -> User:
