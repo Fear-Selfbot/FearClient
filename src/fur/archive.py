@@ -76,7 +76,9 @@ class ModuleArchive(ModuleArchiveInterface):
                     len(manifest_content) > MAX_MANIFEST_SIZE
                     or len(manifest_content) != manifest_info.file_size
                 ):
-                    raise ArchiveError("Module manifest size does not match its ZIP metadata")
+                    raise ArchiveError(
+                        "Module manifest size does not match its ZIP metadata"
+                    )
 
                 manifest_data = json.loads(
                     manifest_content,
