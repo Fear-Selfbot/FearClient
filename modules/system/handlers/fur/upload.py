@@ -1,3 +1,4 @@
+import logging
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
@@ -11,6 +12,8 @@ from src.fur.archive import MAX_ARCHIVE_SIZE
 from src.fur.exceptions import ModuleInstallError
 
 from .common import restart_after_message
+
+log = logging.getLogger(__name__)
 
 _pending_prompts: OrderedDict[tuple[int, int], None] = OrderedDict()
 _MAX_PENDING_PROMPTS = 32
@@ -96,7 +99,8 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
                 progress=report_progress,
             )
 
-    except (ModuleInstallError, OSError, ValueError) as exc:
+    except Exception as exc:
+        log.exception("Failed to download or install uploaded module archive")
         await status.edit(f"**Не удалось установить архив**\n\n❌ {exc}")
         return
 
