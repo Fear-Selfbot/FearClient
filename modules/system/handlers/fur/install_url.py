@@ -55,7 +55,7 @@ async def install_url_handler(client: Client, message: Message) -> None:
             sha256=sha256,
             progress=report_progress,
         )
-    except ModuleInstallError as exc:
+    except (ModuleInstallError, OSError) as exc:
         await message.edit(f"**Не удалось установить модуль**\n\n❌ {exc}")
         return
 
