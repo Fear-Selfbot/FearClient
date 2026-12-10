@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import http.client
 import hmac
+import http.client
 import ipaddress
 import logging
 import re
 import socket
+import ssl
 import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -53,19 +54,26 @@ def _validate_public_https_url(url: str) -> None:
         raise DownloadError("Invalid download hostname")
 
     try:
+        addresses = {ipaddress.ip_address(hostname)}
+    except ValueError:
+        addresses = set()
+
         try:
-            addresses = {ipaddress.ip_address(hostname)}
-        except ValueError:
-            addresses = {
-                ipaddress.ip_address(result[4][0].split("%", maxsplit=1)[0])
-                for result in socket.getaddrinfo(
-                    hostname,
-                    443,
-                    type=socket.SOCK_STREAM,
-                )
-            }
-    except (OSError, ValueError) as exc:
-        raise DownloadError(f"Cannot resolve download host: {hostname}") from exc
+            for result in socket.getaddrinfo(
+                hostname,
+                443,
+                type=socket.SOCK_STREAM,
+            ):
+                address = result[4][0]
+
+                if not isinstance(address, str):
+                    raise DownloadError(
+                        f"Invalid address returned for host: {hostname}"
+                    )
+
+                addresses.add(ipaddress.ip_address(address.split("%", maxsplit=1)[0]))
+        except (OSError, ValueError) as exc:
+            raise DownloadError(f"Cannot resolve download host: {hostname}") from exc
 
     if not addresses or any(not address.is_global for address in addresses):
         raise DownloadError("Download URL resolves to a non-public IP address")
@@ -73,6 +81,34 @@ def _validate_public_https_url(url: str) -> None:
 
 class _PublicHTTPSConnection(http.client.HTTPSConnection):
     """Connect only to a public address resolved for the requested hostname."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int | None = None,
+        timeout: float | None = None,
+        source_address: tuple[str, int] | None = None,
+        blocksize: int = 8192,
+        context: ssl.SSLContext | None = None,
+        check_hostname: bool | None = None,
+    ) -> None:
+        if context is None:
+            context = ssl.create_default_context()
+
+        if check_hostname is not None:
+            context.check_hostname = check_hostname
+
+        super().__init__(
+            host,
+            port=port,
+            timeout=timeout,
+            source_address=source_address,
+            blocksize=blocksize,
+            context=context,
+        )
+
+        self._ssl_context = context
+        self._source_address = source_address
 
     def connect(self) -> None:
         addresses = socket.getaddrinfo(
@@ -83,17 +119,24 @@ class _PublicHTTPSConnection(http.client.HTTPSConnection):
         last_error: OSError | None = None
 
         for family, socktype, protocol, _, address in addresses:
-            ip = ipaddress.ip_address(address[0].split("%", maxsplit=1)[0])
+            host_address = address[0]
+
+            if not isinstance(host_address, str):
+                raise DownloadError("Invalid address returned by DNS")
+
+            ip = ipaddress.ip_address(host_address.split("%", maxsplit=1)[0])
             if not ip.is_global:
                 raise DownloadError("Download URL resolves to a non-public IP address")
 
             connection = socket.socket(family, socktype, protocol)
             try:
                 connection.settimeout(self.timeout)
-                if self.source_address:
-                    connection.bind(self.source_address)
+
+                if self._source_address is not None:
+                    connection.bind(self._source_address)
+
                 connection.connect(address)
-                self.sock = self._context.wrap_socket(
+                self.sock = self._ssl_context.wrap_socket(
                     connection,
                     server_hostname=self.host,
                 )
@@ -104,16 +147,30 @@ class _PublicHTTPSConnection(http.client.HTTPSConnection):
 
         if last_error is not None:
             raise last_error
+
         raise OSError(f"Could not resolve download host: {self.host}")
 
-
 class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(
+        self,
+        debuglevel: int = 0,
+        context: ssl.SSLContext | None = None,
+        check_hostname: bool | None = None,
+    ) -> None:
+        super().__init__(
+            debuglevel=debuglevel,
+            context=context,
+            check_hostname=check_hostname,
+        )
+        self._ssl_context = context
+        self._ssl_check_hostname = check_hostname
+
     def https_open(self, req):
         return self.do_open(
             _PublicHTTPSConnection,
             req,
-            context=self._context,
-            check_hostname=self._check_hostname,
+            context=self._ssl_context,
+            check_hostname=self._ssl_check_hostname,
         )
 
 

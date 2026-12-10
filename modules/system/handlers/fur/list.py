@@ -1,4 +1,4 @@
-from fearModule import ClientType, Command, Module
+from fearModule import ClientType, Command, FearBot, Module
 from fearModule.fur.manager import ModuleManager
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
@@ -120,13 +120,16 @@ async def _list_callback(
     callback: CallbackQuery,
 ) -> None:
     message = callback.message
+    is_bot = client.me.is_bot if client.me else None
+
+    if is_bot is not None:
+        client = Module.castBot(client) if is_bot else Module.castUser(client)
 
     if message is None or client.me is None:
         await callback.answer("Сообщение недоступно.", show_alert=True)
         return
 
-    is_bot = client.me.is_bot
-    owner_id = client.owner_id if is_bot else client.me.id
+    owner_id = client.owner_id if isinstance(client, FearBot) else client.me.id
 
     if callback.from_user is None or callback.from_user.id != owner_id:
         await callback.answer("Недостаточно прав.", show_alert=True)
