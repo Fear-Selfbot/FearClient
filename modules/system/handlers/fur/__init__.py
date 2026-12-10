@@ -1,9 +1,11 @@
-from . import install, list, remove, update
+from . import install, install_url, list, remove, update, upload
 
 __all__ = ["list"]
 
 commands = [
     install.command,
+    install_url.command,
+    upload.command,
     update.command,
     remove.command,
 ]
