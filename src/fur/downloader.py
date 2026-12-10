@@ -171,7 +171,9 @@ class ModuleDownloader(ModuleDownloaderInterface):
     ) -> Path:
         """Download a public HTTPS ZIP URL with size and optional hash checks."""
         if sha256 is not None and not _SHA256_PATTERN.fullmatch(sha256):
-            raise DownloadError("SHA256 must contain exactly 64 lowercase hex characters")
+            raise DownloadError(
+                "SHA256 must contain exactly 64 lowercase hex characters"
+            )
 
         try:
             await asyncio.to_thread(
