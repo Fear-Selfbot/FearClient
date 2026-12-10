@@ -1,4 +1,4 @@
-from fearModule import ClientType, Command, Module
+from fearModule import ClientType, Command, FearBot, Module
 from fearModule.fur.manager import ModuleManager
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
@@ -120,12 +120,21 @@ async def _list_callback(
     callback: CallbackQuery,
 ) -> None:
     message = callback.message
+    is_bot = client.me.is_bot if client.me else None
 
-    if message is None or message.from_user is None:
+    if is_bot is not None:
+        client = Module.castBot(client) if is_bot else Module.castUser(client)
+
+    if message is None or client.me is None:
         await callback.answer("Сообщение недоступно.", show_alert=True)
         return
 
-    is_bot = message.from_user.is_bot
+    owner_id = client.owner_id if isinstance(client, FearBot) else client.me.id
+
+    if callback.from_user is None or callback.from_user.id != owner_id:
+        await callback.answer("Недостаточно прав.", show_alert=True)
+        return
+
     client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = client.fear.module_manager
     data = callback.data
@@ -154,7 +163,7 @@ async def _list_callback(
             await callback.answer("Команда подготовлена.")
             await message.answer(
                 f"Отправь эту команду для установки:\n"
-                f"`{prefix}fins {module_id}@{version}`",
+                f"{prefix}fins {module_id}@{version}",
                 parse_mode=ParseMode.MARKDOWN,
             )
         else:
@@ -201,12 +210,13 @@ def command() -> Command:
         "flist", ".", "List modules available in FUR", ClientType.SECRETARY
     )
     _command.add_handler(
-        BusinessMessageHandler(list_handler, _command.filter & filters.me)
+        BusinessMessageHandler(list_handler, _command.filter & _owner_filter())
     )
     _command.add_handler(
         CallbackQueryHandler(
             list_callback,
-            filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$"),
+            filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
+            & _owner_filter(),
         )
     )
     return _command

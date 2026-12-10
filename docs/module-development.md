@@ -94,6 +94,17 @@ uv sync --locked
 
 Use Python >= 3.14, matching the current projects. Pin the SDK to a released tag; the official template shows the current project configuration.
 
+## Installing a Module
+
+- `.fins <module_id[@version]>` installs a release from FUR.
+- `.finsz` asks for a ZIP archive. Reply to the generated prompt with the archive; unrelated documents and replies to other messages are ignored.
+- `.finsurl <https://host/path/module.zip> [sha256]` installs a direct ZIP URL. The URL must use HTTPS on the default port and resolve only to public IP addresses. Redirect destinations are checked too. The optional SHA-256 must be a 64-character lowercase hexadecimal digest.
+- `.frem <module_id>` removes an installed module regardless of whether it came from FUR, a ZIP upload, or a URL.
+
+ZIP and URL installs take the module ID and version from `fear-module.json`. They use the same archive validation, locked dependency installation, transactional activation, and rollback as FUR packages. `.fupd` obtains releases from FUR only; to update a module installed from a standalone archive, install a newer archive with the same module ID. A checksum calculated locally is not proof of publisher identity. Verify the source and checksum through a trusted channel before installation.
+
+**Security boundary:** module Python code and dependency build steps are not sandboxed. Module code runs with FearClient's process permissions and may access the same files, network, and credentials available to the process. ZIP validation protects extraction paths and resource limits; it cannot make untrusted code safe.
+
 ## FUR Manifest
 
 Every publishable archive must contain `fear-module.json` at its root. Required fields:
@@ -124,4 +135,4 @@ The default output is `dist/<module-id>/<version>.zip`. Submit the ZIP and regis
 
 ## Important Boundaries
 
-The following are not implemented yet: direct ZIP URL installation, module Database API, module permissions, and extended install/update/remove lifecycle hooks. Do not write modules against these planned interfaces.
+The following are not implemented yet: module Database API, module permissions, and extended install/update/remove lifecycle hooks. Do not write modules against these planned interfaces.

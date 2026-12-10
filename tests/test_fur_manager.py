@@ -29,6 +29,7 @@ SHA256 = "0" * 64
 class FakeDownloader:
     def __init__(self) -> None:
         self.downloaded: list[Package] = []
+        self.downloaded_urls: list[tuple[str, str | None]] = []
         self.fail = False
 
     async def download(self, package: Package, destination: Path) -> Path:
@@ -41,10 +42,35 @@ class FakeDownloader:
         destination.write_bytes(b"fake archive")
         return destination
 
+    async def download_url(
+        self,
+        url: str,
+        destination: Path,
+        sha256: str | None = None,
+    ) -> Path:
+        self.downloaded_urls.append((url, sha256))
+
+        if self.fail:
+            raise OSError("simulated download failure")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(b"fake URL archive")
+        return destination
+
 
 class FakeArchive:
     def __init__(self) -> None:
         self.extracted: list[Package] = []
+        self.inspected_package = Package(
+            id=MODULE_ID,
+            version=VERSION_1,
+            archive=f"modules/{MODULE_ID}/{VERSION_1}.zip",
+            sha256=SHA256,
+        )
+
+    def inspect(self, archive_path: Path) -> Package:
+        assert archive_path.is_file()
+        return self.inspected_package
 
     def extract(
         self,
@@ -295,3 +321,58 @@ async def test_concurrent_install_is_serialized(manager: ModuleManager) -> None:
     assert len(errors) == 1
     assert isinstance(errors[0], ModuleAlreadyInstalledError)
     assert len(cast(FakeDownloader, manager.downloader).downloaded) == 1
+
+
+async def test_install_archive_uses_manifest_identity_and_transaction(
+    manager: ModuleManager,
+    tmp_path: Path,
+) -> None:
+    archive_path = tmp_path / "uploaded.zip"
+    archive_path.write_bytes(b"uploaded archive")
+
+    package = await manager.install_archive(archive_path)
+
+    assert package.id == MODULE_ID
+    assert package.version == VERSION_1
+    assert manager.installed() == {MODULE_ID: VERSION_1}
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_1).is_dir()
+
+
+async def test_install_url_downloads_then_uses_archive_transaction(
+    manager: ModuleManager,
+) -> None:
+    package = await manager.install_url(
+        "https://downloads.example.test/module.zip",
+        sha256=SHA256,
+    )
+
+    downloader = cast(FakeDownloader, manager.downloader)
+    assert downloader.downloaded_urls == [
+        ("https://downloads.example.test/module.zip", SHA256)
+    ]
+    assert package.id == MODULE_ID
+    assert package.version == VERSION_1
+    assert manager.installed() == {MODULE_ID: VERSION_1}
+
+
+async def test_install_archive_switches_existing_module_version(
+    manager: ModuleManager,
+    tmp_path: Path,
+) -> None:
+    await manager.install(MODULE_ID)
+
+    archive = cast(FakeArchive, manager.archive)
+    archive.inspected_package = Package(
+        id=MODULE_ID,
+        version=VERSION_2,
+        archive=f"modules/{MODULE_ID}/{VERSION_2}.zip",
+        sha256=SHA256,
+    )
+    archive_path = tmp_path / "uploaded-v2.zip"
+    archive_path.write_bytes(b"uploaded archive v2")
+
+    await manager.install_archive(archive_path)
+
+    assert manager.get_installed_version(MODULE_ID) == VERSION_2
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_1).is_dir()
+    assert manager.storage.get_module_dir(MODULE_ID, VERSION_2).is_dir()

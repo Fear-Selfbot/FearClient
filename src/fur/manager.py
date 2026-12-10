@@ -190,6 +190,53 @@ class ModuleManager(ModuleManagerInterface):
 
         self.storage.remove_module_version(package.id, package.version)
 
+    async def _install_downloaded_package(
+        self,
+        package: Package,
+        archive_path: Path,
+        progress: ProgressCallback | None = None,
+    ) -> str:
+        """Install a validated package archive using the shared transaction."""
+        previous_version = self.storage.get_installed_version(package.id)
+
+        if previous_version == package.version:
+            raise ModuleAlreadyInstalledError(
+                f"Module is already installed at version "
+                f"{package.version}: {package.id}"
+            )
+
+        operation = "Installing" if previous_version is None else "Switching"
+        log.info(
+            "%s module %s%s",
+            operation,
+            package.id,
+            f" from {previous_version}" if previous_version else "",
+        )
+
+        self._prepare_package_version(package)
+
+        if previous_version is None:
+            installed_version = await self.transaction.install(
+                package=package,
+                archive_path=archive_path,
+                install_dependencies=self._install_dependencies,
+                progress=progress,
+            )
+        else:
+            installed_version = await self.transaction.update(
+                package=package,
+                archive_path=archive_path,
+                install_dependencies=self._install_dependencies,
+                progress=progress,
+            )
+
+        log.info(
+            "Successfully installed %s@%s",
+            package.id,
+            installed_version,
+        )
+        return installed_version
+
     # ---------------------------------------------------------
     # Install
     # ---------------------------------------------------------
@@ -212,21 +259,11 @@ class ModuleManager(ModuleManagerInterface):
                     f"Module version not found in FUR: {requested}"
                 )
 
-            previous_version = self.storage.get_installed_version(module_id)
-
-            if previous_version == package.version:
+            if self.storage.get_installed_version(module_id) == package.version:
                 raise ModuleAlreadyInstalledError(
                     f"Module is already installed at version "
                     f"{package.version}: {module_id}"
                 )
-
-            operation = "Installing" if previous_version is None else "Switching"
-            log.info(
-                "%s module %s%s",
-                operation,
-                module_id,
-                f" from {previous_version}" if previous_version else "",
-            )
 
             with tempfile.TemporaryDirectory(
                 prefix="fur-download-",
@@ -246,30 +283,61 @@ class ModuleManager(ModuleManagerInterface):
                     archive_path,
                 )
 
-                self._prepare_package_version(package)
+                return await self._install_downloaded_package(
+                    package,
+                    archive_path,
+                    progress,
+                )
 
-                if previous_version is None:
-                    installed_version = await self.transaction.install(
-                        package=package,
-                        archive_path=archive_path,
-                        install_dependencies=self._install_dependencies,
-                        progress=progress,
-                    )
-                else:
-                    installed_version = await self.transaction.update(
-                        package=package,
-                        archive_path=archive_path,
-                        install_dependencies=self._install_dependencies,
-                        progress=progress,
-                    )
-
-            log.info(
-                "Successfully installed %s@%s",
-                module_id,
-                installed_version,
+    async def install_archive(
+        self,
+        archive_path: Path,
+        progress: ProgressCallback | None = None,
+    ) -> Package:
+        """Install a local ZIP archive after validating its manifest and contents."""
+        async with self._lock:
+            package = await asyncio.to_thread(self.archive.inspect, archive_path)
+            await self._install_downloaded_package(
+                package,
+                archive_path,
+                progress,
             )
+            return package
 
-            return installed_version
+    async def install_url(
+        self,
+        url: str,
+        sha256: str | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> Package:
+        """Download and install a direct ZIP URL using the normal FUR transaction."""
+        async with self._lock:
+            with tempfile.TemporaryDirectory(
+                prefix="fur-url-",
+                dir=self.storage.fur_dir,
+            ) as temporary_dir:
+                archive_path = Path(temporary_dir) / "module.zip"
+
+                await self._report_progress(
+                    progress,
+                    "Скачивание архива и проверка SHA256",
+                )
+                await self.downloader.download_url(
+                    url,
+                    archive_path,
+                    sha256=sha256,
+                )
+
+                package = await asyncio.to_thread(
+                    self.archive.inspect,
+                    archive_path,
+                )
+                await self._install_downloaded_package(
+                    package,
+                    archive_path,
+                    progress,
+                )
+                return package
 
     # ---------------------------------------------------------
     # Update
