@@ -1,0 +1,30 @@
+services:
+  fearclient:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: fearclient:local
+    container_name: fearclient
+    env_file:
+      - .env
+    volumes:
+      - fear-data:/app/.data
+      - fear-fur-modules:/app/modules/fur
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "docker-healthcheck.py"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    read_only: true
+    tty: true
+    stdin_open: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  fear-data:
+  fear-fur-modules:
