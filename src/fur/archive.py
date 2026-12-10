@@ -42,7 +42,7 @@ ALLOWED_COMPRESSION = {
 }
 
 MODULE_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
-SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"
 
 WINDOWS_RESERVED_NAMES = {
     "CON",
@@ -285,10 +285,10 @@ class ModuleArchive(ModuleArchiveInterface):
         filename: str,
         is_directory: bool = False,
     ) -> PurePosixPath:
-        if not filename or "\\x00" in filename:
+        if not filename or "\x00" in filename:
             raise ArchiveError("Archive contains an invalid path")
 
-        if "\\\\" in filename or filename.startswith("/"):
+        if "\\" in filename or filename.startswith("/"):
             raise ArchiveError(f"Invalid archive path: {filename}")
 
         raw_parts = filename.split("/")
