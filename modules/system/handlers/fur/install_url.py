@@ -18,9 +18,7 @@ async def install_url_handler(client: Client, message: Message) -> None:
     args = get_args(message)
 
     if len(args) not in {1, 2}:
-        await message.edit(
-            "Использование: .finsurl <https://...zip> [sha256]"
-        )
+        await message.edit("Использование: .finsurl <https://...zip> [sha256]")
         return
 
     url = args[0]
