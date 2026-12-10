@@ -47,9 +47,15 @@ The current FUR flow is:
 
 The active version map is stored in `.data/fur/installed.json`. Module files and dependency environments are stored separately under versioned paths. Updating a module does not activate the new version until its installation transaction succeeds.
 
+## Direct ZIP Installation
+
+`.finsz` creates a one-time reply prompt. Only a ZIP document replying to that exact prompt is accepted; the archive is size-limited, inspected for a valid root manifest, and installed through the same transaction, dependency setup, activation, and rollback path as registry packages. `.finsurl <https://...zip> [sha256]` downloads a direct archive URL. Downloads require HTTPS on the default port, reject hosts resolving to non-public IP addresses, revalidate redirects, and enforce the archive size limit. A supplied SHA-256 is verified before inspection.
+
+The manifest supplies the stable module ID and semantic version for ZIP/URL installs. `.frem <module_id>` removes these modules normally. `.fupd` only updates modules with a FUR registry release; ZIP/URL-installed modules must be updated by supplying a newer archive with the same ID. A locally computed SHA-256 identifies the downloaded bytes but does not establish publisher trust; only a checksum obtained through a trusted channel provides integrity verification.
+
 ## Dependency Isolation
 
-Each module version has a separate environment. The runtime exposes active module environments to the shared Python process when loading modules. This reduces dependency conflicts, but it is not an OS-level security sandbox: Python module code runs inside the FearClient process with its process privileges.
+Each module version has a separate environment. The runtime exposes active module environments to the shared Python process when loading modules. This reduces dependency conflicts, but it is not an OS-level security sandbox: Python module code runs inside the FearClient process with its process privileges. Archive validation prevents unsafe extraction, not malicious Python behavior. Install only modules whose source and dependencies you trust.
 
 ## Commands
 
@@ -57,9 +63,10 @@ The built-in System module currently provides help/reload and FUR management com
 
 - `.help`, `.reload`
 - `.flist`, `.fins <module_id[@version]>`
+- `.finsz` (reply to its prompt with a ZIP archive), `.finsurl <https://...zip> [sha256]`
 - `.fupd [module_id]`, `.frem <module_id>`
 
-The companion bot provides FUR management commands with a slash prefix and owner filtering.
+The companion bot provides FUR management commands with a slash prefix and owner filtering. The user-client system commands are restricted to messages sent by the authenticated account; FUR catalog callbacks also check the callback sender against the owner ID inside the handler.
 
 ## State and Configuration
 
