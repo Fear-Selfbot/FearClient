@@ -7,7 +7,7 @@ FearClient is a modular Telegram userbot built on [Kurigram](https://github.com/
 ## Features
 
 - **Modular runtime** — load built-in and installed modules, register their handlers, and reload the module runtime.
-- **FUR package manager** — browse published modules, install specific versions, update modules, and remove installed packages.
+- **Module installation** — browse FUR, install by registry ID, upload a ZIP by replying to a prompt, or install from a direct HTTPS ZIP URL.
 - **Version-isolated dependencies** — each installed FUR module gets its own Python dependency environment.
 - **Safer package installation** — archive integrity checks, SHA-256 verification for registry packages, ZIP path and file-type validation, and transactional activation with rollback.
 - **User and bot commands** — manage modules from the user client or through owner-restricted commands in the companion bot.
@@ -72,11 +72,15 @@ Commands below are available in the user client. The companion bot exposes the F
 | `.help` | Show commands registered by loaded modules |
 | `.reload` | Reload the module runtime |
 | `.flist` | Browse modules and available versions in FUR |
-| `.fins <module_id[@version]>` | Install a module, optionally selecting a version |
+| `.fins <module_id[@version]>` | Install a module from FUR, optionally selecting a version |
+| `.finsz` | Request a ZIP archive and install it as a reply |
+| `.finsurl <https://...zip> [sha256]` | Install a module from a direct HTTPS ZIP URL |
 | `.fupd [module_id]` | Update one installed module or all installed modules |
 | `.frem <module_id>` | Remove an installed module |
 
-Use `.fins module_id` to install the latest published version, or `.fins module_id@1.2.3` to install a specific version. The `.flist` command provides an interactive module and version browser.
+Use `.fins module_id` to install the latest published version, or `.fins module_id@1.2.3` to install a specific version. `.finsz` accepts an archive only when it replies to the prompt created by the command. `.finsurl` accepts HTTPS URLs on the default port that resolve to public IP addresses; redirects are checked and an optional SHA-256 is verified. ZIP/URL modules take their ID and version from the manifest, can be removed with `.frem`, and can be upgraded by installing a newer archive with the same ID. `.fupd` updates FUR releases only.
+
+**Security:** module code and dependency build steps run with FearClient's process permissions. Archive validation is not a Python sandbox. Install only code and dependencies you trust.
 
 ## FUR ecosystem
 
