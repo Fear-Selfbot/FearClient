@@ -4,11 +4,11 @@ This document tracks planned work for FearClient. Items are ordered by current p
 
 ## 1. Docker deployment
 
-- [ ] Add a production-ready `Dockerfile`.
-- [ ] Add `docker-compose.yml` for a simple deployment.
-- [ ] Persist `.data` through a Docker volume so Telegram sessions, installed modules, dependency environments, and application state survive container recreation.
-- [ ] Load credentials and runtime settings from an `.env` file without baking secrets into the image.
-- [ ] Configure restart behavior, graceful shutdown, and a health check.
+- [x] Add a production-ready `Dockerfile`.
+- [x] Add `docker-compose.yml` for a simple deployment.
+- [x] Persist `.data` through a Docker volume so Telegram sessions, installed modules, dependency environments, and application state survive container recreation.
+- [x] Load credentials and runtime settings from an `.env` file without baking secrets into the image.
+- [x] Configure restart behavior, graceful shutdown, and a health check.
 
 ## 2. System monitoring
 
