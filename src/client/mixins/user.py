@@ -1,3 +1,5 @@
+from typing import BinaryIO
+
 from fearModule.mixins.user import UserMethods as UserMethodsInterface
 from pyrogram import Client
 from pyrogram.types import Message
@@ -22,6 +24,40 @@ class UserMethods(UserMethodsInterface):
     @property
     def botname(self) -> str:
         return self.botfather.botname
+
+    async def send_videonote_wait(
+        self,
+        chat_id: str | int,
+        video_note: str | BinaryIO,
+        wait_from: str | int | None = None,
+        delete: bool = False,
+        timeout: float = 30,
+    ) -> Message | None:
+        return await self.message_waiter.send_videonote_wait(
+            self,
+            chat_id,
+            video_note,
+            wait_from,
+            delete,
+            timeout,
+        )
+
+    async def send_voice_wait(
+        self,
+        chat_id: str | int,
+        voice: str | BinaryIO,
+        wait_from: str | int | None = None,
+        delete: bool = False,
+        timeout: float = 30,
+    ) -> Message | None:
+        return await self.message_waiter.send_voice_wait(
+            self,
+            chat_id,
+            voice,
+            wait_from,
+            delete,
+            timeout,
+        )
 
     async def send_message_wait(
         self,
