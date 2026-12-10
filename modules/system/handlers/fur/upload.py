@@ -1,5 +1,5 @@
-from collections import OrderedDict
 import tempfile
+from collections import OrderedDict
 from pathlib import Path
 
 from fearModule import ClientType, Command, Module
