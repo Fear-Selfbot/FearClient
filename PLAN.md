@@ -72,3 +72,5 @@ Expand the module SDK lifecycle so modules can react to installation and runtime
 - This roadmap describes planned work, not currently available functionality.
 - Existing FUR installation and runtime behavior should remain backward-compatible unless a change is explicitly required and documented.
 - Security-sensitive operations, especially archive extraction, dependency installation, and module data access, must preserve isolation and rollback guarantees.
+- **Direct HTTPS downloader compatibility:** the custom connection must accept the `check_hostname` argument forwarded by `urllib.request.HTTPSHandler` on Python 3.14 and apply it to the SSL context rather than forwarding it to `http.client.HTTPSConnection`. Keep the DNS-pinned connection behavior and avoid depending on private socket timeout constants.
+- **Local verification note:** the project maintainer reports that the Python 3.14 downloader/runtime issues are now resolved and the implementation works in their environment. This is a user-reported runtime confirmation, not evidence that the automated test suite or CI was run.
