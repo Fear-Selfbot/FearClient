@@ -101,9 +101,16 @@ class ModuleArchive(ModuleArchiveInterface):
             raise ArchiveError(f"Invalid module archive: {exc}") from exc
 
         digest = hashlib.sha256()
-        with archive_path.open("rb") as file:
-            while chunk := file.read(CHUNK_SIZE):
-                digest.update(chunk)
+        total_size = 0
+        try:
+            with archive_path.open("rb") as file:
+                while chunk := file.read(CHUNK_SIZE):
+                    total_size += len(chunk)
+                    if total_size > MAX_ARCHIVE_SIZE:
+                        raise ArchiveError("Archive file is too large")
+                    digest.update(chunk)
+        except OSError as exc:
+            raise ArchiveError(f"Cannot read module archive: {exc}") from exc
 
         return Package(
             id=manifest.id,
