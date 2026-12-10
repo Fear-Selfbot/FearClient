@@ -50,9 +50,11 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
         await message.reply_text("Нужен ZIP-архив. Ответь им на исходный запрос.")
         return
 
-    if document.file_size is not None and document.file_size > MAX_ARCHIVE_SIZE:
+    if document.file_size is None or document.file_size > MAX_ARCHIVE_SIZE:
         _pending_prompts.pop(key, None)
-        await message.reply_text("Архив превышает лимит 100 MiB.")
+        await message.reply_text(
+            "Не удалось проверить размер архива или архив превышает лимит 100 MiB."
+        )
         return
 
     _pending_prompts.pop(key, None)
