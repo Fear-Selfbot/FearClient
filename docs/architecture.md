@@ -80,4 +80,4 @@ Keep `.env` and `.data` private. They may contain credentials and authenticated 
 
 ## Non-Goals of the Current Runtime
 
-The roadmap mentions Docker deployment, system monitoring, direct ZIP URL installation, a module Database API, and expanded lifecycle hooks. These are planned work, not current runtime features.
+The roadmap mentions system monitoring, a module Database API, and expanded lifecycle hooks. These are planned work, not current runtime features.
