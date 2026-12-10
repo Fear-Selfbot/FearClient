@@ -1,7 +1,7 @@
 """Basic container liveness check for the FearClient PID 1 process."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def main() -> int:

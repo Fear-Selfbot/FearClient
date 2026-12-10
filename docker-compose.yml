@@ -20,6 +20,8 @@ services:
       start_period: 60s
       retries: 3
     read_only: true
+    tty: true
+    stdin_open: true
     tmpfs:
       - /tmp
 
