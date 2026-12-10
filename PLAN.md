@@ -64,7 +64,8 @@ Expand the module SDK lifecycle so modules can react to installation and runtime
 
 ## Urgent Fixes
 
-- [x] **High — Unrestricted FUR catalog callbacks.** A FUR secretary callback handler accepted callbacks without checking that the sender was the authenticated owner. In a business context, an untrusted user could potentially trigger owner-side actions, including generating a command suggestion. Affected component: modules/system/handlers/fur/list.py. Fix: apply the bot owner filter to secretary and bot callback registration and repeat the owner-ID check inside the handler.
+- [x] **Medium — Unrestricted FUR catalog callbacks.** A FUR secretary callback handler accepted callbacks without checking that the sender was the authenticated owner. In a business context, an untrusted user could trigger catalog actions and bot output. Affected component: modules/system/handlers/fur/list.py. Fix: apply the bot owner filter to secretary and bot callback registration and repeat the owner-ID check inside the handler.
+- [ ] **High — No module execution sandbox.** Installed module code and dependency build steps execute with FearClient's OS process permissions and can access its files, network, and session credentials. Affected components: src/loader and src/fur/dependencies.py. Impact: a malicious or compromised package can execute arbitrary code as the FearClient process. Recommended fix: design process/container isolation with restricted filesystem, network, and IPC capabilities; archive validation alone cannot mitigate this risk.
 
 ## Notes
 
