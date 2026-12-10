@@ -69,8 +69,17 @@ class ModuleArchive(ModuleArchiveInterface):
                     for info, path in entries
                     if path.as_posix() == "fear-module.json"
                 )
+                with archive.open(manifest_info) as manifest_file:
+                    manifest_content = manifest_file.read(MAX_MANIFEST_SIZE + 1)
+
+                if (
+                    len(manifest_content) > MAX_MANIFEST_SIZE
+                    or len(manifest_content) != manifest_info.file_size
+                ):
+                    raise ArchiveError("Module manifest size does not match its ZIP metadata")
+
                 manifest_data = json.loads(
-                    archive.read(manifest_info),
+                    manifest_content,
                     object_pairs_hook=self._reject_duplicate_keys,
                 )
                 manifest = ModuleManifest.model_validate(manifest_data)
