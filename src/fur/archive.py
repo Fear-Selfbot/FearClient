@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -41,7 +42,7 @@ ALLOWED_COMPRESSION = {
 }
 
 MODULE_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
-SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"
+SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 
 WINDOWS_RESERVED_NAMES = {
     "CON",
@@ -52,8 +53,55 @@ WINDOWS_RESERVED_NAMES = {
     *(f"LPT{i}" for i in range(1, 10)),
 }
 
+
 class ModuleArchive(ModuleArchiveInterface):
     """Validate and safely extract FUR module archives."""
+
+    def inspect(self, archive_path: Path) -> Package:
+        """Validate archive structure and read its identity from the manifest."""
+        archive_path = self._validate_archive_file(archive_path)
+
+        try:
+            with zipfile.ZipFile(archive_path) as archive:
+                entries = self._validate_archive(archive)
+                manifest_info = next(
+                    info
+                    for info, path in entries
+                    if path.as_posix() == "fear-module.json"
+                )
+                manifest_data = json.loads(
+                    archive.read(manifest_info),
+                    object_pairs_hook=self._reject_duplicate_keys,
+                )
+                manifest = ModuleManifest.model_validate(manifest_data)
+
+        except ArchiveError:
+            raise
+        except (
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            ValidationError,
+            ValueError,
+            zipfile.BadZipFile,
+            zipfile.LargeZipFile,
+            RuntimeError,
+            EOFError,
+            zlib.error,
+        ) as exc:
+            raise ArchiveError(f"Invalid module archive: {exc}") from exc
+
+        digest = hashlib.sha256()
+        with archive_path.open("rb") as file:
+            while chunk := file.read(CHUNK_SIZE):
+                digest.update(chunk)
+
+        return Package(
+            id=manifest.id,
+            version=manifest.version,
+            archive=f"modules/{manifest.id}/{manifest.version}.zip",
+            sha256=digest.hexdigest(),
+        )
 
     def extract(
         self,
@@ -237,10 +285,10 @@ class ModuleArchive(ModuleArchiveInterface):
         filename: str,
         is_directory: bool = False,
     ) -> PurePosixPath:
-        if not filename or "\x00" in filename:
+        if not filename or "\\x00" in filename:
             raise ArchiveError("Archive contains an invalid path")
 
-        if "\\" in filename or filename.startswith("/"):
+        if "\\\\" in filename or filename.startswith("/"):
             raise ArchiveError(f"Invalid archive path: {filename}")
 
         raw_parts = filename.split("/")
