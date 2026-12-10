@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import http.client
 import hmac
 import ipaddress
 import logging
@@ -68,6 +69,52 @@ def _validate_public_https_url(url: str) -> None:
 
     if not addresses or any(not address.is_global for address in addresses):
         raise DownloadError("Download URL resolves to a non-public IP address")
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    """Connect only to a public address resolved for the requested hostname."""
+
+    def connect(self) -> None:
+        addresses = socket.getaddrinfo(
+            self.host,
+            self.port,
+            type=socket.SOCK_STREAM,
+        )
+        last_error: OSError | None = None
+
+        for family, socktype, protocol, _, address in addresses:
+            ip = ipaddress.ip_address(address[0].split("%", maxsplit=1)[0])
+            if not ip.is_global:
+                raise DownloadError("Download URL resolves to a non-public IP address")
+
+            connection = socket.socket(family, socktype, protocol)
+            try:
+                connection.settimeout(self.timeout)
+                if self.source_address:
+                    connection.bind(self.source_address)
+                connection.connect(address)
+                self.sock = self._context.wrap_socket(
+                    connection,
+                    server_hostname=self.host,
+                )
+                return
+            except OSError as exc:
+                connection.close()
+                last_error = exc
+
+        if last_error is not None:
+            raise last_error
+        raise OSError(f"Could not resolve download host: {self.host}")
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(
+            _PublicHTTPSConnection,
+            req,
+            context=self._context,
+            check_hostname=self._check_hostname,
+        )
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -221,6 +268,7 @@ class ModuleDownloader(ModuleDownloaderInterface):
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}),
             _SafeRedirectHandler(),
+            _PublicHTTPSHandler(),
         )
         request = urllib.request.Request(
             url,
