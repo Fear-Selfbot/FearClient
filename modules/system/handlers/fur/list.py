@@ -202,28 +202,18 @@ def _owner_filter():
     )
 
 
-def _user_owner_filter():
-    return filters.create(
-        lambda _, client, update: (
-            update.from_user is not None
-            and client.me is not None
-            and update.from_user.id == client.me.id
-        )
-    )
-
-
 def command() -> Command:
     _command = Command(
         "flist", ".", "List modules available in FUR", ClientType.SECRETARY
     )
     _command.add_handler(
-        BusinessMessageHandler(list_handler, _command.filter & filters.me)
+        BusinessMessageHandler(list_handler, _command.filter & _owner_filter())
     )
     _command.add_handler(
         CallbackQueryHandler(
             list_callback,
             filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
-            & _user_owner_filter(),
+            & _owner_filter(),
         )
     )
     return _command
