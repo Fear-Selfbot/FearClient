@@ -92,7 +92,9 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
             )
 
             if not downloaded_path:
-                raise ModuleInstallError("Telegram не вернул путь к загруженному архиву.")
+                raise ModuleInstallError(
+                    "Telegram не вернул путь к загруженному архиву."
+                )
 
             package = await manager.install_archive(
                 Path(downloaded_path),
