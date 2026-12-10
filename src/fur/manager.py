@@ -259,6 +259,12 @@ class ModuleManager(ModuleManagerInterface):
                     f"Module version not found in FUR: {requested}"
                 )
 
+            if self.storage.get_installed_version(module_id) == package.version:
+                raise ModuleAlreadyInstalledError(
+                    f"Module is already installed at version "
+                    f"{package.version}: {module_id}"
+                )
+
             with tempfile.TemporaryDirectory(
                 prefix="fur-download-",
                 dir=self.storage.fur_dir,
