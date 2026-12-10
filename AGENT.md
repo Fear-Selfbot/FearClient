@@ -13,7 +13,7 @@ Read the relevant short guide before changing code:
 - Use `Module`, `Command`, and `ClientType` from `fearModule`. Register handlers through `self.add_commands()`.
 - Keep module load/unload safe. Release handlers, tasks, listeners, and other resources in `on_unload()`.
 - FUR installs must preserve archive validation, SHA-256 verification, isolated dependency environments, transactional activation, and rollback.
-- Do not treat planned roadmap items as implemented APIs. In particular, Database API, direct ZIP URL installation, permissions, and expanded lifecycle hooks are not currently available.
+- Do not treat planned roadmap items as implemented APIs. In particular, the Database API, module permissions, and expanded lifecycle hooks are not currently available.
 
 ## Validation
 
