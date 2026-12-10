@@ -323,7 +323,6 @@ async def test_concurrent_install_is_serialized(manager: ModuleManager) -> None:
     assert len(cast(FakeDownloader, manager.downloader).downloaded) == 1
 
 
-
 async def test_install_archive_uses_manifest_identity_and_transaction(
     manager: ModuleManager,
     tmp_path: Path,
