@@ -64,7 +64,7 @@ Expand the module SDK lifecycle so modules can react to installation and runtime
 
 ## Urgent Fixes
 
-- [x] **High — Unrestricted FUR catalog callbacks.** A user-client callback handler accepted callbacks without checking that the sender was the authenticated owner. In a business/secretary context, an untrusted user could potentially trigger owner-side actions, including generating a self-command that the client processes. Affected component: modules/system/handlers/fur/list.py. Fix: apply an owner filter to callback registration and repeat the owner-ID check inside the handler for both user and bot clients.
+- [x] **High — Unrestricted FUR catalog callbacks.** A FUR secretary callback handler accepted callbacks without checking that the sender was the authenticated owner. In a business context, an untrusted user could potentially trigger owner-side actions, including generating a command suggestion. Affected component: modules/system/handlers/fur/list.py. Fix: apply the bot owner filter to secretary and bot callback registration and repeat the owner-ID check inside the handler.
 
 ## Notes
 
