@@ -41,14 +41,63 @@ Per-module CPU and memory attribution needs separate consideration. A shared Pyt
 
 ## 4. Module Database API
 
-- [ ] Design a public database interface in the fearModule SDK.
-- [ ] Give each module an isolated storage namespace.
-- [ ] Support basic asynchronous operations such as get, set, delete, and listing stored keys.
-- [ ] Define serialization rules, supported value types, and error behavior.
-- [ ] Handle module removal, upgrades, backups, and data migrations without silently losing user data.
-- [ ] Document the API and add tests for isolation and persistence.
+### Goals and architecture
 
-The storage backend is intentionally undecided. Per-module SQLite databases and a shared database with strict module namespaces are both candidates; the implementation should be selected after evaluating isolation, migration, backup, and maintenance requirements.
+- [ ] Use SQLAlchemy 2.x ORM models as the module-facing data model.
+- [ ] Use SQLite as the initial storage backend with asynchronous access through aiosqlite.
+- [ ] Store one SQLite database per module at .data/databases/<module_id>.sqlite3.
+- [ ] Reuse the existing Docker fear-data volume; do not introduce a separate database container or service for SQLite.
+- [ ] Keep database runtime implementation in FearClient and expose only stable, typed contracts through the fearModule SDK.
+- [ ] Give every module its own declarative model registry/metadata and database file. Do not rely on SQLite schemas for namespacing; SQLite does not support independent schemas in the way PostgreSQL does.
+- [ ] Define a stable module identity for database paths. Never derive paths directly from unvalidated display names or user-controlled strings.
+
+### Public module API and model registration
+
+- [ ] Design the public Module.db contract in fearModule, including typed access to an async session factory and an explicit model-registration mechanism.
+- [ ] Allow modules to declare SQLAlchemy 2.x declarative models in their own module package and register their Base/metadata with the runtime.
+- [ ] Define the supported session and transaction usage pattern, including commit, rollback, context-manager cleanup, and error propagation.
+- [ ] Define whether the runtime provides a per-module declarative base helper or expects modules to define their own DeclarativeBase. Prefer a small SDK contract and avoid leaking Database Manager internals.
+- [ ] Pin and manage the SQLAlchemy runtime version in FearClient. Define a compatibility policy for FUR modules so per-module dependency environments cannot silently shadow the runtime SQLAlchemy installation with incompatible versions.
+- [ ] Keep SQLAlchemy as a FearClient runtime dependency rather than requiring each module to install a private ORM runtime.
+
+### Runtime implementation and loader integration
+
+- [ ] Add SQLAlchemy and aiosqlite to FearClient dependencies and synchronize pyproject.toml with uv.lock.
+- [ ] Implement a DatabaseManager responsible for database paths, async engines, session factories, model metadata, and resource disposal.
+- [ ] Create the database directory under config.DATA_DIR and ensure file permissions are appropriately restrictive.
+- [ ] Register model metadata and create missing tables before a module can use its database.
+- [ ] Integrate database initialization with ModuleLoader without performing blocking database work inside the current synchronous Module.on_load().
+- [ ] Define deterministic initialization and teardown order for module load, failed load, reload, normal shutdown, and process restart.
+- [ ] Dispose async engines and close outstanding sessions when a module is unloaded; prevent stale sessions from being reused after reload.
+- [ ] Ensure a failure while initializing a module database participates in the loader's existing rollback behavior and does not leave partially registered handlers or leaked connections.
+
+### Schema migrations and data lifecycle
+
+- [ ] Define a per-module schema version and a migration contract before supporting schema-changing module updates.
+- [ ] Evaluate Alembic for programmatic, per-module migrations and define how migration scripts are packaged, discovered, validated, and executed.
+- [ ] Run migrations transactionally where SQLite permits; define recovery behavior for failed migrations and preserve a restorable pre-migration backup.
+- [ ] Never treat SQLAlchemy metadata.create_all() as a migration system: it creates missing tables but does not safely evolve existing schemas.
+- [ ] Preserve module data when a module is updated or uninstalled by default. Make permanent data deletion an explicit, separately confirmed operation.
+- [ ] Define backup and restore behavior for individual databases and the complete .data directory.
+- [ ] Define behavior for corrupt databases, incompatible schema versions, interrupted migrations, and modules that are downgraded to an older version.
+
+### Reliability, isolation, and validation
+
+- [ ] Define SQLite connection settings, including foreign-key enforcement, busy timeout, and an appropriate journal mode after validating behavior on the target Docker volume/filesystem.
+- [ ] Keep transactions short and document SQLite's single-writer limitations; do not assume multiple concurrent writers behave like a server database.
+- [ ] Prevent one module from accidentally receiving another module's session factory, engine, metadata, or database path.
+- [ ] Document that separate database files provide data organization and reduce accidental cross-module access, but do not provide a security sandbox while modules execute in the same process.
+- [ ] Add tests for model registration, CRUD operations, transactions, module isolation, persistence after restart, concurrent access, reload cleanup, migration success/failure, backup/restore, and module removal.
+- [ ] Document the module database API and add working examples to FearModule documentation and the module template.
+
+Implementation order:
+1. Finalize the SDK contract and SQLAlchemy/FUR dependency compatibility policy.
+2. Implement the SQLite DatabaseManager and model registration for a single module.
+3. Integrate asynchronous database initialization and cleanup with the loader/lifecycle.
+4. Add schema versioning and migrations before enabling schema-changing module updates.
+5. Add backups, removal policy, tests, documentation, and template examples.
+
+Initial scope decision: use one SQLite file per module inside the existing persistent .data volume. This avoids introducing a database service, keeps backups/removal scoped to a module, and provides a clear ownership boundary. Re-evaluate only if operational evidence shows that managing multiple SQLite files is a problem.
 
 ## 5. Module Lifecycle API
 
@@ -57,6 +106,8 @@ The storage backend is intentionally undecided. Per-module SQLite databases and 
 - [ ] Define whether hooks are synchronous or asynchronous and how timeouts/errors are handled.
 - [ ] Guarantee predictable hook ordering and cleanup behavior.
 - [ ] Document the lifecycle contract and add tests for successful and failed transitions.
+- [ ] Coordinate async lifecycle design with Database API initialization: modules must not access the database before its engine, model metadata, and migrations are ready.
+- [ ] Ensure unload/reload hooks can release database sessions, transactions, engines, and background tasks deterministically.
 
 ## Urgent Fixes
 
@@ -68,5 +119,5 @@ The storage backend is intentionally undecided. Per-module SQLite databases and 
 - This roadmap describes planned work, not currently available functionality.
 - Existing FUR installation and runtime behavior should remain backward-compatible unless a change is explicitly required and documented.
 - Security-sensitive operations, especially archive extraction, dependency installation, and module data access, must preserve isolation and rollback guarantees.
-- **Direct HTTPS downloader compatibility:** the custom connection must accept the `check_hostname` argument forwarded by `urllib.request.HTTPSHandler` on Python 3.14 and apply it to the SSL context rather than forwarding it to `http.client.HTTPSConnection`. Keep the DNS-pinned connection behavior and avoid depending on private socket timeout constants.
+- **Direct HTTPS downloader compatibility:** the custom connection must accept the check_hostname argument forwarded by urllib.request.HTTPSHandler on Python 3.14 and apply it to the SSL context rather than forwarding it to http.client.HTTPSConnection. Keep the DNS-pinned connection behavior and avoid depending on private socket timeout constants.
 - **Local verification note:** the project maintainer reports that the Python 3.14 downloader/runtime issues are now resolved and the implementation works in their environment. This is a user-reported runtime confirmation, not evidence that the automated test suite or CI was run.
