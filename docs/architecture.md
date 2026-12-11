@@ -35,7 +35,11 @@ The active version map is stored in `.data/fur/installed.json`. Module files and
 
 ## Dependency Isolation
 
-Each module version has a separate environment. The runtime exposes active module environments to the shared Python process when loading modules. This reduces dependency conflicts, but it is not an OS-level security sandbox: Python module code runs inside the FearClient process with its process privileges. Archive validation prevents unsafe extraction, not malicious Python behavior. Install only modules whose source and dependencies you trust.
+Each module version has a separate environment for module-specific dependencies. FearClient-provided runtime packages, including the FearModule SDK, Kurigram, SQLAlchemy 2.1.x, and packaging, are not installed again in each module environment. Their installed dependency chain is shared from the FearClient environment. If a module requires a runtime package that the running FearClient build does not provide, installation is rejected instead of installing a private copy.
+
+The dependency manager checks direct module requirements for runtime-provided distributions against FearClient's installed versions, and rejects lockfiles that resolve any package in the runtime dependency chain to a different runtime version. It asks uv not to install runtime-owned distributions into module environments. The loader appends module environment paths after the existing runtime paths, so older environments containing duplicate packages cannot shadow FearClient's copies. This is import precedence, not an OS-level security boundary.
+
+Module-specific dependencies remain in per-version environments and are exposed to the shared Python process. Python module code and dependency build steps still execute inside the FearClient process with its process privileges. Archive validation prevents unsafe extraction, not malicious Python behavior. Install only modules whose source and dependencies you trust.
 
 ## System Commands
 
