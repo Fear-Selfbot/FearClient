@@ -8,10 +8,8 @@ import threading
 import time
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from src.client.client import FearClient
+from fearModule.client import FearClient
 
 
 def _read_meminfo(path: Path = Path("/proc/meminfo")) -> dict[str, int]:

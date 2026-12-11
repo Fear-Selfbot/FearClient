@@ -16,7 +16,7 @@ dependencies = [
 
 [tool.uv.sources]
 kurigram-utils = { git = "https://github.com/Keva1z/kurigram-utils" }
-fearmodule = { git = "https://github.com/Fear-Selfbot/fearModule.git", rev = "v0.4.3" }
+fearmodule = { git = "https://github.com/Fear-Selfbot/fearModule.git", rev = "v0.4.4" }
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
