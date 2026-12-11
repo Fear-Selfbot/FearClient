@@ -8,13 +8,21 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
+from .monitoring import SystemMonitor
+
 log = logging.getLogger(__name__)
+_monitor: SystemMonitor | None = None
+
+
+def set_monitor(monitor: SystemMonitor | None) -> None:
+    global _monitor
+    _monitor = monitor
 
 
 async def system_handler(client: Client, message: Message) -> None:
-    fear_client = Module.castUser(client).fear
-    monitor = fear_client.system_monitor
-    if monitor is None:
+    user = Module.castUser(client)
+    monitor = _monitor
+    if monitor is None or monitor.client is not user.fear:
         await message.edit("System monitoring is not initialized.")
         return
 

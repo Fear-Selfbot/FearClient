@@ -14,7 +14,7 @@ class System(Module):
         super().__init__(client)
 
     def on_load(self) -> None:
-        self.client.system_monitor = SystemMonitor(self.client)
+        monitoring.set_monitor(SystemMonitor(self.client))
         help.user = self.client._user
         fur.list.user = self.client._user
 
@@ -34,4 +34,4 @@ class System(Module):
         )
 
     def on_unload(self) -> None:
-        self.client.system_monitor = None
+        monitoring.set_monitor(None)
