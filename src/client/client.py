@@ -1,8 +1,8 @@
 import asyncio
 import logging
 import time
-from typing import TYPE_CHECKING
 from asyncio.tasks import Task
+from typing import TYPE_CHECKING
 
 from fearModule.client import FearClient as BaseFearClient
 from pyrogram import Client, compose

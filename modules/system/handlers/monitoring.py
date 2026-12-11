@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
-
-from .monitoring import SystemMonitor
 
 async def system_handler(client: Client, message: Message) -> None:
     fear_client = Module.castUser(client).fear
@@ -24,11 +23,15 @@ async def system_handler(client: Client, message: Message) -> None:
     try:
         report = await asyncio.to_thread(monitor.render, view)
     except Exception as exc:
+        log.exception("System monitoring failed")
         await message.edit(
             f"System monitoring failed: {type(exc).__name__}: {exc}"
         )
         return
     await message.edit(report)
+
+
+log = logging.getLogger(__name__)
 
 
 command = Command(
