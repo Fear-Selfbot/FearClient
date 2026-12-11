@@ -130,10 +130,12 @@ async def test_fear_client_setup_start_and_restart_lifecycle(
             await fc.start()
 
         # _scheduled_restart runs full unload/reload/start & updates restart_message
-        fc.restart_message = _ns(edit=AsyncMock())
+        restart_msg = _ns(edit=AsyncMock())
+        fc.restart_message = restart_msg
         await fc._scheduled_restart()
         assert fc.loader.run_async_unload_hooks.await_count == 1
         assert fc.loader.run_async_load_hooks.await_count == 3
+        assert "reloaded" in restart_msg.edit.call_args.args[0]
         assert fc.restart_message is None
 
         # restart() schedules _create_restart_task idempotently while pending

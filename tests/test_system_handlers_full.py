@@ -178,13 +178,10 @@ async def test_fur_install_install_url_remove_and_update_handlers() -> None:
         reply_text=AsyncMock(return_value=status_bot),
     )
     await install.install_bot_handler(client, msg_bot)
-    manager.install.assert_awaited_with(
-        "demo",
-        version=None,
-        progress=status_bot.edit.call_args_list[0]
-        and install.make_progress_reporter
-        and manager.install.call_args.kwargs["progress"],
-    )
+    assert manager.install.call_args is not None
+    assert manager.install.call_args.args == ("demo",)
+    assert manager.install.call_args.kwargs["version"] is None
+    assert callable(manager.install.call_args.kwargs["progress"])
     assert fear.restart_message == "bot-edited"
 
     manager.install = AsyncMock(side_effect=ModuleInstallError("fail"))
