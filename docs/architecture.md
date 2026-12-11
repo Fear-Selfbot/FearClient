@@ -6,8 +6,9 @@
 main.py                 Application entrypoint
 config.py               Environment-backed settings
 modules/<id>/main.py    Built-in modules
+modules/system/monitoring/ Host/process metric collectors, formatting, and reports
 src/client/             User and companion bot clients
-src/loader/             Module discovery, imports, handler registration
+src/loader/             Loader orchestration, import management, handler registration
 src/fur/                FUR registry, download, archive, dependencies, storage, transactions
 .data/                  Local sessions and runtime state
 ```
@@ -63,3 +64,19 @@ The production Compose deployment runs FearClient as an unprivileged user in a r
 - Per-version dependency environments live under `.data/module-deps/<id>/<version>`.
 
 Keep `.env` and `.data` private. They may contain credentials and authenticated session data.
+
+
+## Internal Code Organization
+
+The module loader is split by responsibility:
+
+- `src/loader/loader.py` coordinates discovery, load timing, reload, and rollback.
+- `src/loader/imports.py` manages dependency paths, dynamic imports, import-cache cleanup, and module instance lifecycle.
+- `src/loader/handlers.py` registers and removes module handlers, including rollback when registration fails.
+
+System monitoring is a package rather than a single implementation file:
+
+- `modules/system/monitoring/platform_metrics.py` contains OS-specific metric readers.
+- `modules/system/monitoring/utils.py` contains storage traversal and formatting helpers.
+- `modules/system/monitoring/report.py` composes metric data into diagnostic views.
+- `modules/system/monitoring/__init__.py` preserves the `SystemMonitor` import surface used by system handlers.
