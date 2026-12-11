@@ -5,6 +5,8 @@ import importlib.util
 import inspect
 import logging
 import sys
+import time
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
@@ -43,6 +45,10 @@ class ModuleLoader(ModuleLoaderInterface):
         self._loaded_import_names: set[str] = set()
         self._loaded_module_dirs: set[Path] = set()
         self._generation = 0
+        self.last_load_duration: float | None = None
+        self.last_load_at: str | None = None
+        self.last_load_error: str | None = None
+        self.module_load_durations: dict[str, float] = {}
 
     def load(self, client: FearClient) -> list[Module]:
         """Load all module sources and return their instances."""
@@ -62,6 +68,9 @@ class ModuleLoader(ModuleLoaderInterface):
         module_dirs: set[Path] = set()
         self._generation += 1
         generation = self._generation
+        load_started = time.perf_counter()
+        self.module_load_durations = {}
+        self.last_load_error = None
 
         try:
             self._prepare_dependency_paths()
@@ -94,8 +103,12 @@ class ModuleLoader(ModuleLoaderInterface):
                 import_names.add(import_name)
 
                 log.debug("Importing built-in module %s", main_file)
+                module_started = time.perf_counter()
                 imported = self._import_fur_module(import_name, main_file)
                 modules.extend(self._instantiate_modules(imported, client))
+                self.module_load_durations[module_id] = (
+                    time.perf_counter() - module_started
+                )
 
             if self.module_manager is not None:
                 for module_id, version in sorted(installed.items()):
@@ -139,6 +152,7 @@ class ModuleLoader(ModuleLoaderInterface):
                         entrypoint,
                     )
 
+                    module_started = time.perf_counter()
                     imported = self._import_fur_module(
                         import_name,
                         entrypoint,
@@ -146,10 +160,22 @@ class ModuleLoader(ModuleLoaderInterface):
                     )
                     import_names.add(import_name)
                     modules.extend(self._instantiate_modules(imported, client))
+                    self.module_load_durations[f"{module_id}@{version}"] = (
+                        time.perf_counter() - module_started
+                    )
 
+            self.last_load_duration = time.perf_counter() - load_started
+            self.last_load_at = datetime.now().astimezone().isoformat(
+                timespec="seconds"
+            )
             return modules, import_names, module_dirs
 
-        except Exception:
+        except Exception as exc:
+            self.last_load_duration = time.perf_counter() - load_started
+            self.last_load_at = datetime.now().astimezone().isoformat(
+                timespec="seconds"
+            )
+            self.last_load_error = f"{type(exc).__name__}: {exc}"
             self._unload_instances(modules)
             self._purge_imports(*import_names)
             raise

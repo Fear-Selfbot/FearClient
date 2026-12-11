@@ -30,12 +30,12 @@ Security boundary: archive validation and network restrictions do not sandbox Py
 
 Extend the built-in System module with a diagnostics interface for the host running FearClient.
 
-- [ ] Host metrics: CPU utilization, RAM and swap usage, disk capacity and usage, uptime, and temperature where the platform exposes it.
-- [ ] FearClient process metrics: CPU and memory usage, process uptime, thread count, and open file descriptors/handles where supported.
-- [ ] Module storage metrics: installed module count, module code size, and dependency environment size.
-- [ ] Runtime diagnostics: Python and FearClient versions, module load duration, and module loading/runtime errors.
-- [ ] Network counters: bytes sent and received by the process, where they can be collected reliably.
-- [ ] Add focused command views, for example .sys, .sys cpu, .sys memory, .sys disk, and .sys modules.
+- [x] Host metrics: Linux CPU utilization, RAM and swap usage, disk capacity and usage, host uptime, and temperature where exposed; unsupported platform metrics display N/A.
+- [x] FearClient process metrics: CPU time/utilization, RSS, runtime uptime, Python thread count, and open file descriptors/handles where supported.
+- [x] Module storage metrics: active installed FUR module count, stored module code size, and dependency environment size (cached for 60 seconds).
+- [x] Runtime diagnostics: Python and FearClient versions, total/per-module load duration, load timestamp, and the last module-loading error.
+- [ ] Network counters: process-level sent/received bytes are not exposed by the current cross-platform standard-library interfaces; report N/A rather than host-wide counters or misleading estimates.
+- [x] Add focused command views: .sys, .sys cpu, .sys memory, .sys disk, .sys process, and .sys modules.
 
 Per-module CPU and memory attribution needs separate consideration. A shared Python process does not provide reliable resource accounting for each imported module by default. If per-module execution time is needed, it should be measured through explicit instrumentation of handlers and background tasks rather than presented as exact OS-level CPU usage.
 

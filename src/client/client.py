@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from asyncio.tasks import Task
 
 from fearModule.client import FearClient as BaseFearClient
@@ -20,6 +21,7 @@ class FearClient(BaseFearClient):
     def __init__(
         self, name: str, api_id: int, api_hash: str, phone: str, password: str
     ) -> None:
+        self.started_at = time.monotonic()
         self.name = name
         self.api_id = api_id
         self.api_hash = api_hash
