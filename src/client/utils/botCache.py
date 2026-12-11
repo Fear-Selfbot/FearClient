@@ -11,7 +11,6 @@ from config import config
 TOKEN_PATTERN = re.compile(r"^\d+:[A-Za-z0-9_-]+$")
 
 BOT_TOKEN_CACHE_TTL = 7 * 24 * 60 * 60  # 1 Week
-BOT_TOKEN_CACHE_DIR = config.DATA_DIR / "tokens"
 
 
 class BotTokenCache:
@@ -19,13 +18,16 @@ class BotTokenCache:
         self,
         client_name: str,
         ttl: int = BOT_TOKEN_CACHE_TTL,
-        cache_dir: Path = BOT_TOKEN_CACHE_DIR,
+        cache_dir: Path | None = None,
     ) -> None:
         self.ttl = ttl
 
         client_hash = hashlib.sha256(client_name.encode()).hexdigest()[:16]
+        resolved_dir = (
+            cache_dir if cache_dir is not None else config.DATA_DIR / "tokens"
+        )
 
-        self.cache_file = cache_dir / f"{client_hash}.json"
+        self.cache_file = resolved_dir / f"{client_hash}.json"
 
     def get(self) -> str | None:
         try:

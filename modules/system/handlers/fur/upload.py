@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import logging
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
@@ -10,6 +13,9 @@ from pyrogram.types import Message
 
 from src.fur.archive import MAX_ARCHIVE_SIZE
 from src.fur.exceptions import ModuleInstallError
+
+if TYPE_CHECKING:
+    from src.fur.manager import ModuleManager
 
 from .common import (
     ARCHIVE_INSTALL_STAGES,
@@ -25,6 +31,8 @@ _MAX_PENDING_PROMPTS = 32
 
 async def upload_prompt_handler(client: Client, message: Message) -> None:
     prompt = await message.reply_text("Отправьте ZIP-архив ответом на это сообщение.")
+    if prompt is None or prompt.chat is None or prompt.chat.id is None:
+        return
     key = (prompt.chat.id, prompt.id)
     _pending_prompts[key] = None
 
@@ -35,6 +43,7 @@ async def upload_prompt_handler(client: Client, message: Message) -> None:
 async def upload_archive_handler(client: Client, message: Message) -> None:
     if (
         message.chat is None
+        or message.chat.id is None
         or message.from_user is None
         or client.me is None
         or message.from_user.id != client.me.id
@@ -65,7 +74,7 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
     _pending_prompts.pop(key, None)
 
     fear_client = Module.castUser(client).fear
-    manager = fear_client.module_manager
+    manager = cast("ModuleManager", fear_client.module_manager)
     status = await message.reply_text("⏳ Получаю архив и проверяю его...")
 
     report_progress = make_progress_reporter(
@@ -86,7 +95,7 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
                 file_name=str(archive_path),
             )
 
-            if not downloaded_path:
+            if not isinstance(downloaded_path, str) or not downloaded_path:
                 raise ModuleInstallError(
                     "Telegram не вернул путь к загруженному архиву."
                 )
@@ -98,7 +107,8 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
 
     except Exception as exc:
         log.exception("Failed to download or install uploaded module archive")
-        await status.edit(f"**Не удалось установить архив**\n\n❌ {exc}")
+        if status is not None:
+            await status.edit(f"**Не удалось установить архив**\n\n❌ {exc}")
         return
 
     text = (

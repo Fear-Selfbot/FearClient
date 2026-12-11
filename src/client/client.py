@@ -20,6 +20,9 @@ log = logging.getLogger(__name__)
 
 
 class FearClient(BaseFearClient):
+    loader: ModuleLoader  # ty: ignore[incompatible-mutable-override]
+    module_manager: ModuleManager  # ty: ignore[incompatible-mutable-override]
+
     def __init__(
         self, name: str, api_id: int, api_hash: str, phone: str, password: str
     ) -> None:

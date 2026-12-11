@@ -131,22 +131,21 @@ async def _list_callback(
     callback: CallbackQuery,
 ) -> None:
     message = callback.message
-    is_bot = client.me.is_bot if client.me else None
-
-    if is_bot is not None:
-        client = Module.castBot(client) if is_bot else Module.castUser(client)
-
     if message is None or client.me is None:
         await callback.answer("Сообщение недоступно.", show_alert=True)
         return
 
-    owner_id = client.owner_id if isinstance(client, FearBot) else client.me.id
+    is_bot = bool(client.me.is_bot)
+    typed_client = Module.castBot(client) if is_bot else Module.castUser(client)
+    owner_id = (
+        typed_client.owner_id if isinstance(typed_client, FearBot) else client.me.id
+    )
 
     if callback.from_user is None or callback.from_user.id != owner_id:
         await callback.answer("Недостаточно прав.", show_alert=True)
         return
 
-    manager = client.fear.module_manager
+    manager = typed_client.fear.module_manager
     data = callback.data
 
     if not isinstance(data, str):

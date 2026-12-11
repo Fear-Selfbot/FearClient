@@ -403,7 +403,7 @@ class DependencyManager(DependencyManagerInterface):
         for package in sorted(runtime_names):
             command.extend(["--no-install-package", package])
 
-        return command
+        return [str(item) for item in command]
 
     @staticmethod
     def _validate_module_id(module_id: str) -> None:

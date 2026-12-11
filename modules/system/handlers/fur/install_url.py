@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import re
+from typing import TYPE_CHECKING, cast
 
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
@@ -6,6 +9,9 @@ from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
 from src.fur.exceptions import ModuleInstallError
+
+if TYPE_CHECKING:
+    from src.fur.manager import ModuleManager
 
 from .common import (
     REGISTRY_INSTALL_STAGES,
@@ -18,8 +24,8 @@ _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 
 
 async def install_url_handler(client: Client, message: Message) -> None:
-    client = Module.castUser(client)
-    manager = client.fear.module_manager
+    typed_user = Module.castUser(client)
+    manager = cast("ModuleManager", typed_user.fear.module_manager)
     args = get_args(message)
 
     if len(args) not in {1, 2}:
