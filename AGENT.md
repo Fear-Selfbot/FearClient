@@ -2,6 +2,7 @@
 
 Read the relevant short guide before changing code:
 
+- [Agent skill](.agents/skills/fear-selfbot/SKILL.md): end-to-end AI agent workflow for FearClient, modules, Kurigram HTML, and FUR packaging.
 - [Module development](docs/module-development.md): module structure, SDK usage, commands, packaging.
 - [Runtime architecture](docs/architecture.md): loading, clients, FUR installation, and runtime boundaries.
 
