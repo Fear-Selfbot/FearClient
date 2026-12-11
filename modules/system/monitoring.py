@@ -121,7 +121,7 @@ def _linux_temperature() -> float | None:
     for path in paths:
         try:
             value = int(path.read_text(encoding="ascii").strip())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         temperature = value / 1000
         if 0 < temperature < 150:
@@ -274,7 +274,7 @@ class SystemMonitor:
                 time.sleep(0.25)
                 after = _windows_cpu_times()
                 return _cpu_percent(before, after) if after is not None else None
-        except (OSError, ValueError, IndexError):
+        except OSError, ValueError, IndexError:
             return None
         return None
 
@@ -288,9 +288,7 @@ class SystemMonitor:
             else "N/A"
         )
         temperature = _linux_temperature() if sys.platform.startswith("linux") else None
-        temperature_text = (
-            f"{temperature:.1f} °C" if temperature is not None else "N/A"
-        )
+        temperature_text = f"{temperature:.1f} °C" if temperature is not None else "N/A"
         return (
             "**CPU**\n"
             f"Host utilization: {host_text}\n"
@@ -317,13 +315,15 @@ class SystemMonitor:
                 swap_free = info.get("SwapFree")
                 return (
                     total,
-                    max(0, total - available) if total is not None and available is not None else None,
+                    max(0, total - available)
+                    if total is not None and available is not None
+                    else None,
                     swap_total,
                     max(0, swap_total - swap_free)
                     if swap_total is not None and swap_free is not None
                     else None,
                 )
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 return None, None, None, None
 
         windows = _windows_memory()
@@ -355,12 +355,12 @@ class SystemMonitor:
     def _process_memory(self) -> int | None:
         if sys.platform.startswith("linux"):
             try:
-                for line in Path("/proc/self/status").read_text(
-                    encoding="ascii"
-                ).splitlines():
+                for line in (
+                    Path("/proc/self/status").read_text(encoding="ascii").splitlines()
+                ):
                     if line.startswith("VmRSS:"):
                         return int(line.split()[1]) * 1024
-            except (OSError, ValueError, IndexError):
+            except OSError, ValueError, IndexError:
                 return None
             return None
         return _windows_process_memory()
@@ -386,11 +386,19 @@ class SystemMonitor:
             try:
                 status = Path("/proc/self/status").read_text(encoding="ascii")
                 thread_line = next(
-                    (line for line in status.splitlines() if line.startswith("Threads:")),
+                    (
+                        line
+                        for line in status.splitlines()
+                        if line.startswith("Threads:")
+                    ),
                     None,
                 )
-                threads = int(thread_line.split()[1]) if thread_line else threading.active_count()
-            except (OSError, ValueError, IndexError):
+                threads = (
+                    int(thread_line.split()[1])
+                    if thread_line
+                    else threading.active_count()
+                )
+            except OSError, ValueError, IndexError:
                 threads = threading.active_count()
             try:
                 handles = len(list(Path("/proc/self/fd").iterdir()))
@@ -405,7 +413,9 @@ class SystemMonitor:
             f"Uptime: {_format_duration(uptime)}\n"
             f"CPU time: {_format_duration(time.process_time())}\n"
             f"Python threads: {threads}\n"
-            f"Open file descriptors / handles: {handles if handles is not None else 'N/A'}"
+            f"Open file descriptors / handles: "
+            f"{handles if handles is not None else 'N/A'}\n"
+            "Process network I/O: N/A (not reliably exposed by the current runtime)"
         )
 
     def _runtime_uptime(self) -> float | None:
@@ -417,8 +427,10 @@ class SystemMonitor:
     def _host_uptime(self) -> float | None:
         if sys.platform.startswith("linux"):
             try:
-                return float(Path("/proc/uptime").read_text(encoding="ascii").split()[0])
-            except (OSError, ValueError, IndexError):
+                return float(
+                    Path("/proc/uptime").read_text(encoding="ascii").split()[0]
+                )
+            except OSError, ValueError, IndexError:
                 return None
         return _windows_uptime()
 
@@ -430,20 +442,17 @@ class SystemMonitor:
         error_text = error or "None"
         if len(error_text) > 240:
             error_text = error_text[:237] + "..."
+        load_text = f"{duration * 1000:.0f} ms" if duration is not None else "N/A"
         return (
             "**Runtime**\n"
             f"Python: {sys.version.split()[0]}\n"
             f"FearClient: {self._client_version()}\n"
             f"Host uptime: {_format_duration(self._host_uptime())}\n"
             f"FearClient uptime: {_format_duration(self._runtime_uptime())}\n"
-            f"Last module load: {duration * 1000:.0f} ms" if duration is not None
-            else "**Runtime**\n"
-            f"Python: {sys.version.split()[0]}\n"
-            f"FearClient: {self._client_version()}\n"
-            f"Host uptime: {_format_duration(self._host_uptime())}\n"
-            f"FearClient uptime: {_format_duration(self._runtime_uptime())}\n"
-            "Last module load: N/A"
-        ) + f"\nLast load at: {loaded_at or 'N/A'}\nLast load error: {error_text}"
+            f"Last module load: {load_text}\n"
+            f"Last load at: {loaded_at or 'N/A'}\n"
+            f"Last load error: {error_text}"
+        )
 
     @staticmethod
     def _client_version() -> str:
@@ -454,7 +463,10 @@ class SystemMonitor:
 
     def _storage(self) -> tuple[int, int, int]:
         now = time.monotonic()
-        if self._storage_metrics is not None and now - self._storage_checked_at < 60:
+        if (
+            self._storage_metrics is not None
+            and now - self._storage_checked_at < 60
+        ):
             return self._storage_metrics
 
         manager = self.client.module_manager

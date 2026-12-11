@@ -165,8 +165,8 @@ class ModuleLoader(ModuleLoaderInterface):
                     )
 
             self.last_load_duration = time.perf_counter() - load_started
-            self.last_load_at = datetime.now().astimezone().isoformat(
-                timespec="seconds"
+            self.last_load_at = (
+                datetime.now().astimezone().isoformat(timespec="seconds")
             )
             return modules, import_names, module_dirs
 

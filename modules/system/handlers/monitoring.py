@@ -19,17 +19,17 @@ async def system_handler(client: Client, message: Message) -> None:
         return
 
     arguments = message.command[1:] if message.command else []
-    view = arguments[0].lower() if arguments and len(arguments) == 1 else (
-        "help" if len(arguments) > 1 else "overview"
+    view = (
+        arguments[0].lower()
+        if arguments and len(arguments) == 1
+        else ("help" if len(arguments) > 1 else "overview")
     )
 
     try:
         report = await asyncio.to_thread(monitor.render, view)
     except Exception as exc:
         log.exception("System monitoring failed")
-        await message.edit(
-            f"System monitoring failed: {type(exc).__name__}: {exc}"
-        )
+        await message.edit(f"System monitoring failed: {type(exc).__name__}: {exc}")
         return
     await message.edit(report)
 
@@ -40,6 +40,4 @@ command = Command(
     "Show host and FearClient diagnostics",
     ClientType.USER,
 )
-command.add_handler(
-    MessageHandler(system_handler, command.filter & filters.me)
-)
+command.add_handler(MessageHandler(system_handler, command.filter & filters.me))
