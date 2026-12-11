@@ -42,3 +42,22 @@ def test_directory_size_ignores_symlinks(tmp_path: Path) -> None:
 def test_format_bytes_handles_unavailable_and_large_values() -> None:
     assert _format_bytes(None) == "N/A"
     assert _format_bytes(1024) == "1.0 KiB"
+
+
+def test_format_duration_uses_compact_units() -> None:
+    from modules.system.monitoring import _format_duration
+
+    assert _format_duration(90061) == "1d 01h 01m"
+    assert _format_duration(65) == "1m 5s"
+    assert _format_duration(None) == "N/A"
+
+
+def test_loader_import_path_containment(tmp_path: Path) -> None:
+    from src.loader.imports import ModuleImporter
+
+    root = tmp_path / "module"
+    child = root / "package" / "module.py"
+    outside = tmp_path / "outside.py"
+
+    assert ModuleImporter._is_relative_to(child, root)
+    assert not ModuleImporter._is_relative_to(outside, root)
