@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from fearModule import Module
 from fearModule.types import ProgressCallback
 from pyrogram import Client
+from pyrogram.errors import MessageNotModified
 from pyrogram.types import Message
 
 ARCHIVE_INSTALL_STAGES: tuple[str, ...] = (
@@ -66,23 +68,35 @@ def make_progress_reporter(
     return report_progress
 
 
+async def _restart_with_message(
+    fear_client: Any,
+    message: Message | None,
+    text: str | None,
+) -> None:
+    if message is not None and text is not None:
+        try:
+            edited = await message.edit(text)
+            if edited is not None:
+                message = edited
+        except MessageNotModified:
+            pass
+    fear_client.restart_message = message
+    fear_client.restart()
+
+
 async def restart_after_message(
     client: Client,
-    message: Message,
-    text: str,
+    message: Message | None,
+    text: str | None,
 ) -> None:
-    client = Module.castUser(client)
-    fear_client = client.fear
-    fear_client.restart_message = await message.edit(text)
-    fear_client.restart()
+    fear_client = Module.castUser(client).fear
+    await _restart_with_message(fear_client, message, text)
 
 
 async def restart_after_bot_message(
     client: Client,
-    message: Message,
-    text: str,
+    message: Message | None,
+    text: str | None = None,
 ) -> None:
-    client = Module.castBot(client)
-    fear_client = client.fear
-    fear_client.restart_message = message
-    fear_client.restart()
+    fear_client = Module.castBot(client).fear
+    await _restart_with_message(fear_client, message, text)

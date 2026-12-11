@@ -321,3 +321,102 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
         "unload",
     ]
     assert loader.modules == []
+
+
+async def test_unload_hooks_isolate_exceptions_and_clean_failed_on_load(
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+
+    class BrokenUnload(Module):
+        name = "BrokenUnload"
+
+        def on_load(self) -> None:
+            pass
+
+        def on_unload(self) -> None:
+            pass
+
+        async def on_unload_async(self) -> None:
+            raise RuntimeError("boom")
+
+    class HealthyUnload(Module):
+        name = "HealthyUnload"
+
+        def on_load(self) -> None:
+            pass
+
+        def on_unload(self) -> None:
+            pass
+
+        async def on_unload_async(self) -> None:
+            events.append("healthy_unloaded")
+
+    loader = ModuleLoader(tmp_path / "modules")
+    fake_fear = SimpleNamespace()
+    loader._loaded_modules = [
+        HealthyUnload(fake_fear),  # type: ignore[arg-type]
+        BrokenUnload(fake_fear),  # type: ignore[arg-type]
+    ]
+    await loader.run_async_unload_hooks()
+    assert events == ["healthy_unloaded"]
+
+    # Partial on_load failure still cancels background tasks even if on_unload overrides
+    task_ref: dict[str, asyncio.Task[None]] = {}
+
+    class BrokenOnLoad(Module):
+        name = "BrokenOnLoad"
+
+        def on_load(self) -> None:
+            async def sleeper() -> None:
+                await asyncio.sleep(10)
+
+            task_ref["bg"] = asyncio.create_task(sleeper())
+            raise RuntimeError("load failed")
+
+        def on_unload(self) -> None:
+            events.append("override_unload")
+
+        def cancel_tasks(self) -> None:
+            for task in task_ref.values():
+                task.cancel()
+            events.append("cancel_tasks")
+
+    BrokenOnLoad.__module__ = "test_broken_ns"
+    fake_py_mod = SimpleNamespace(__name__="test_broken_ns", BrokenOnLoad=BrokenOnLoad)
+    storage = SimpleNamespace(data_dir=tmp_path)
+    importer = ModuleImporter(
+        tmp_path / "deps",
+        SimpleNamespace(storage=storage),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(RuntimeError, match="load failed"):
+        importer._instantiate_modules(fake_py_mod, fake_fear)  # type: ignore[arg-type]
+
+    assert "override_unload" in events
+    assert "cancel_tasks" in events
+    await asyncio.gather(task_ref["bg"], return_exceptions=True)
+    assert task_ref["bg"].cancelled()
+
+
+async def test_restart_helpers_handle_bot_edit_and_not_modified() -> None:
+    from pyrogram.errors import MessageNotModified
+
+    from modules.system.handlers.fur.common import (
+        restart_after_bot_message,
+        restart_after_message,
+    )
+
+    fear = SimpleNamespace(restart=MagicMock(), restart_message=None)
+    client = SimpleNamespace(fear=fear)
+
+    bot_status = SimpleNamespace(edit=AsyncMock(return_value="edited-bot"))
+    await restart_after_bot_message(client, bot_status, "done")  # type: ignore[arg-type]
+    bot_status.edit.assert_awaited_once_with("done")
+    assert fear.restart_message == "edited-bot"
+    fear.restart.assert_called_once()
+
+    user_status = SimpleNamespace(edit=AsyncMock(side_effect=MessageNotModified()))
+    await restart_after_message(client, user_status, "same")  # type: ignore[arg-type]
+    assert fear.restart_message is user_status
+    assert fear.restart.call_count == 2

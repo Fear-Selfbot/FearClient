@@ -248,13 +248,7 @@ class ModuleImporter:
                     try:
                         instance.on_load()
                     except Exception:
-                        try:
-                            instance.on_unload()
-                        except Exception:
-                            log.exception(
-                                "Failed to clean up partially loaded module %s",
-                                cls.__name__,
-                            )
+                        ModuleImporter._unload_instances([instance])
                         raise
 
                     instances.append(instance)

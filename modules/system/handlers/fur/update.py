@@ -87,12 +87,11 @@ async def _update_handler(
 
     if updated:
         text = "\n".join(lines) + "\n\nПерезапускаю FearClient..."
-        status = await respond(message, text, is_bot=is_bot)
-        if status:
-            if is_bot:
-                await restart_after_bot_message(client, status, text)
-            else:
-                await restart_after_message(client, status, text)
+        if is_bot:
+            status = await respond(message, text, is_bot=True)
+            await restart_after_bot_message(client, status)
+        else:
+            await restart_after_message(client, message, text)
     else:
         await respond(message, "\n".join(lines), is_bot=is_bot)
 

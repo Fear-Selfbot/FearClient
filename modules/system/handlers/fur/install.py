@@ -75,11 +75,10 @@ async def _install_handler(
         f"Модуль {module_id}@{installed_version} установлен. "
         "Перезапускаю FearClient..."
     )
-    if status_message:
-        if is_bot:
-            await restart_after_bot_message(client, status_message, text)
-        else:
-            await restart_after_message(client, status_message, text)
+    if is_bot:
+        await restart_after_bot_message(client, status_message, text)
+    else:
+        await restart_after_message(client, status_message, text)
 
 
 async def install_handler(client: Client, message: Message) -> None:

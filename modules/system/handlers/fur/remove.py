@@ -50,12 +50,11 @@ async def _remove_handler(
         return
 
     text = f"Модуль `{module_id}` удалён. Перезапускаю FearClient..."
-    status = await respond(message, text, is_bot=is_bot)
-    if status:
-        if is_bot:
-            await restart_after_bot_message(client, status, text)
-        else:
-            await restart_after_message(client, status, text)
+    if is_bot:
+        status = await respond(message, text, is_bot=True)
+        await restart_after_bot_message(client, status)
+    else:
+        await restart_after_message(client, message, text)
 
 
 async def remove_handler(client: Client, message: Message) -> None:

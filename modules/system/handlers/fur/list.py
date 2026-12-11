@@ -146,7 +146,6 @@ async def _list_callback(
         await callback.answer("Недостаточно прав.", show_alert=True)
         return
 
-    client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = client.fear.module_manager
     data = callback.data
 

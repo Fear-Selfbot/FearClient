@@ -27,8 +27,13 @@ async def main() -> None:
 
     loop = asyncio.get_running_loop()
     shutdown_tasks: set[asyncio.Task[None]] = set()
+    shutdown_started = False
 
     async def shutdown() -> None:
+        nonlocal shutdown_started
+        if shutdown_started:
+            return
+        shutdown_started = True
         log.info("Stopping Telegram clients after shutdown signal")
         await client.loader.unload_all_async(client)
         telegram_clients = (

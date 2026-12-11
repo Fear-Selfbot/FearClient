@@ -251,7 +251,13 @@ class ModuleLoader(ModuleLoaderInterface):
         for module in reversed(self._loaded_modules):
             hook = getattr(module, "on_unload_async", None)
             if callable(hook):
-                await hook()
+                try:
+                    await hook()
+                except Exception:
+                    log.exception(
+                        "Failed async unload hook for module %s",
+                        module.name,
+                    )
 
     async def unload_all_async(self, fearClient: FearClient) -> None:
         """Remove registered handlers and unload all loaded modules safely."""
