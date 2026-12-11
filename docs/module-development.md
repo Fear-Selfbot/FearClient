@@ -82,9 +82,11 @@ Use `Module.castUser(client)` or `Module.castBot(client)` when a handler needs t
 
 ## Dependencies
 
-Each FUR module version receives its own isolated dependency environment. Do not rely on packages installed by FearClient or another module.
+Each FUR module version receives its own environment for genuinely module-specific dependencies. Packages already provided by FearClient are shared from the application environment instead of being installed again for every module.
 
-Declare every directly imported third-party package in `pyproject.toml`, then update and commit `uv.lock`:
+The runtime-provided package set includes the FearModule SDK, Kurigram, SQLAlchemy 2.1.x, and packaging, together with their installed dependency chain. These packages are installed once in the FearClient environment and are not copied into per-module environments. If a module requires a runtime package that the running FearClient build does not provide, installation fails with a compatibility error rather than silently installing a competing copy.
+
+Declare third-party packages that are not provided by FearClient in `pyproject.toml`, then update and commit `uv.lock`:
 
 ```bash
 uv add package-name
@@ -92,7 +94,9 @@ uv lock
 uv sync --locked
 ```
 
-Use Python >= 3.14, matching the current projects. Pin the SDK to a released tag; the official template shows the current project configuration.
+The installer validates direct requirements for runtime-provided packages against FearClient's installed versions and rejects lockfiles that resolve any package in the runtime dependency chain to a different version. Installed runtime distributions are excluded from the module environment. Keep the SDK requirement compatible with the FearClient release used by the deployment. Do not pin a module to a newer SDK API than the runtime provides.
+
+Use Python >= 3.14, matching the current projects. Pin the SDK to a released tag.
 
 ## Installing a Module
 

@@ -235,10 +235,14 @@ class ModuleLoader(ModuleLoaderInterface):
 
             site_packages.append(path.resolve())
 
-        for path in reversed(site_packages):
+        # Runtime site-packages already precede these paths. Appending module
+        # environments keeps their private copies from shadowing FearClient's
+        # SDK and shared runtime dependencies while still exposing module-only
+        # packages to imports.
+        for path in site_packages:
             value = str(path)
             if value not in sys.path:
-                sys.path.insert(0, value)
+                sys.path.append(value)
 
         importlib.invalidate_caches()
 
@@ -283,7 +287,7 @@ class ModuleLoader(ModuleLoaderInterface):
             if path.is_dir() and not path.name.startswith("."):
                 value = str(path)
                 if value not in sys.path:
-                    sys.path.insert(0, value)
+                    sys.path.append(value)
 
     @staticmethod
     def _import_fur_module(
@@ -306,7 +310,10 @@ class ModuleLoader(ModuleLoaderInterface):
         sys.modules[import_name] = imported
 
         search_path = str(module_root or entrypoint.parent)
-        sys.path.insert(0, search_path)
+        # Keep runtime and installed dependency paths ahead of the module
+        # source root. The root is still available for absolute local imports,
+        # but cannot shadow a package supplied by FearClient.
+        sys.path.append(search_path)
 
         try:
             spec.loader.exec_module(imported)
