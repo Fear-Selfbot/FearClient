@@ -30,6 +30,7 @@ async def main() -> None:
 
     async def shutdown() -> None:
         log.info("Stopping Telegram clients after shutdown signal")
+        await client.loader.unload_all_async(client)
         telegram_clients = (
             getattr(client, "_user", None),
             getattr(client, "_bot", None),

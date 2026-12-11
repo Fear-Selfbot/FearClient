@@ -107,7 +107,13 @@ class ModuleLoader(ModuleLoaderInterface):
                 log.debug("Importing built-in module %s", main_file)
                 module_started = time.perf_counter()
                 imported = self.importer._import_fur_module(import_name, main_file)
-                modules.extend(self.importer._instantiate_modules(imported, client))
+                modules.extend(
+                    self.importer._instantiate_modules(
+                        imported,
+                        client,
+                        module_id=module_id,
+                    )
+                )
                 self.module_load_durations[module_id] = (
                     time.perf_counter() - module_started
                 )
@@ -161,7 +167,13 @@ class ModuleLoader(ModuleLoaderInterface):
                         module_dir,
                     )
                     import_names.add(import_name)
-                    modules.extend(self.importer._instantiate_modules(imported, client))
+                    modules.extend(
+                        self.importer._instantiate_modules(
+                            imported,
+                            client,
+                            module_id=module_id,
+                        )
+                    )
                     self.module_load_durations[f"{module_id}@{version}"] = (
                         time.perf_counter() - module_started
                     )
@@ -229,3 +241,26 @@ class ModuleLoader(ModuleLoaderInterface):
         self._loaded_module_dirs = module_dirs
 
         log.info("Loaded %d modules", len(loaded))
+
+    async def run_async_load_hooks(self) -> None:
+        """Run optional async startup hooks for currently loaded modules."""
+        await self.importer._run_async_load_hooks(self._loaded_modules)
+
+    async def run_async_unload_hooks(self) -> None:
+        """Run optional async shutdown hooks before replacing loaded modules."""
+        for module in reversed(self._loaded_modules):
+            hook = getattr(module, "on_unload_async", None)
+            if callable(hook):
+                await hook()
+
+    async def unload_all_async(self, fearClient: FearClient) -> None:
+        """Remove registered handlers and unload all loaded modules safely."""
+        if not self._loaded_modules:
+            return
+        self.handler_registry._remove_module_handlers(fearClient, self._loaded_modules)
+        await self.importer._unload_instances_async(self._loaded_modules)
+        self.importer._purge_imports(*self._loaded_import_names)
+        self.modules = []
+        self._loaded_modules = []
+        self._loaded_import_names = set()
+        self._loaded_module_dirs = set()

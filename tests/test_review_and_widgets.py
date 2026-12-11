@@ -4,9 +4,11 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fearModule import Module
+from pydantic import BaseModel
 
 from modules.system.handlers import fur, help, widget
 from modules.system.handlers.fur.common import (
@@ -27,6 +29,9 @@ from src.client.widgets import (
     validate_widget_data,
     validate_widget_html,
 )
+from src.loader.handlers import ModuleHandlerRegistry
+from src.loader.imports import ModuleImporter
+from src.loader.loader import ModuleLoader
 
 
 def test_panel_html_fits_telegram_widget_limits() -> None:
@@ -232,3 +237,87 @@ async def test_common_helpers_and_lazy_config_import() -> None:
 
     await reporter("Неизвестный этап")
     assert "⏳ Неизвестный этап" in status.edit.call_args.args[0]
+
+
+async def test_handler_groups_module_settings_and_async_lifecycle(
+    tmp_path: Path,
+) -> None:
+    # 1. Handler groups
+    h_default = object()
+    h_custom = object()
+    user_client = SimpleNamespace(
+        add_handler=MagicMock(),
+        remove_handler=MagicMock(),
+        is_connected=False,
+    )
+    bot_client = SimpleNamespace(
+        add_handler=MagicMock(),
+        remove_handler=MagicMock(),
+        is_connected=False,
+    )
+    fear_client = SimpleNamespace(
+        _user=user_client,
+        _bot=bot_client,
+        clients=[user_client, bot_client],
+    )
+    fake_mod = SimpleNamespace(
+        user_handler_groups=[(h_default, 0), (h_custom, 3)],
+        bot_handler_groups=[],
+        secretary_handler_groups=[],
+        user_handlers=[h_default, h_custom],
+        bot_handlers=[],
+        secretary_handlers=[],
+    )
+    reg = ModuleHandlerRegistry()
+    reg._add_module_handlers(fear_client, [fake_mod])  # type: ignore[arg-type]
+    user_client.add_handler.assert_any_call(h_default)
+    user_client.add_handler.assert_any_call(h_custom, 3)
+
+    # 2. Per-module Pydantic settings_model injection + async hooks
+    class ModSettings(BaseModel):
+        limit: int = 5
+
+    events: list[str] = []
+
+    class Mod(Module):
+        settings_model = ModSettings
+
+        def on_load(self) -> None:
+            events.append(f"load:{self.settings.limit}")
+
+        async def on_load_async(self) -> None:
+            events.append("load_async")
+
+        async def on_unload_async(self) -> None:
+            events.append("unload_async")
+
+        def on_unload(self) -> None:
+            events.append("unload")
+
+    storage = SimpleNamespace(data_dir=tmp_path)
+    importer = ModuleImporter(tmp_path / "deps", SimpleNamespace(storage=storage))  # type: ignore[arg-type]
+    fake_py_mod = SimpleNamespace(__name__="test_mod_ns", Mod=Mod)
+    Mod.__module__ = "test_mod_ns"
+
+    instances = importer._instantiate_modules(
+        fake_py_mod,  # type: ignore[arg-type]
+        fear_client,  # type: ignore[arg-type]
+        module_id="sample-mod",
+    )
+    assert len(instances) == 1
+    assert (tmp_path / "module-configs" / "sample-mod.json").is_file()
+
+    loader = ModuleLoader(tmp_path / "modules")
+    loader._loaded_modules = instances
+    loader.modules = instances
+    await loader.run_async_load_hooks()
+    await loader.run_async_unload_hooks()
+    await loader.unload_all_async(fear_client)  # type: ignore[arg-type]
+    assert events == [
+        "load:5",
+        "load_async",
+        "unload_async",
+        "unload_async",
+        "unload",
+    ]
+    assert loader.modules == []
