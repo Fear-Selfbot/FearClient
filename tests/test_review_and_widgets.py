@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,6 +17,8 @@ from modules.system.handlers.fur.common import (
     ARCHIVE_INSTALL_STAGES,
     make_progress_reporter,
     respond,
+    restart_after_bot_message,
+    restart_after_message,
 )
 from modules.system.monitoring import SystemMonitor
 from modules.system.monitoring.utils import _directory_size
@@ -32,6 +36,17 @@ from src.client.widgets import (
 from src.loader.handlers import ModuleHandlerRegistry
 from src.loader.imports import ModuleImporter
 from src.loader.loader import ModuleLoader
+
+
+def _ns(**kwargs: Any) -> Any:
+    return cast(Any, SimpleNamespace(**kwargs))
+
+
+async def _eval_filter(flt: Any, client: Any, update: Any) -> bool:
+    result = flt(client, update)
+    if inspect.isawaitable(result):
+        return bool(await result)
+    return bool(result)
 
 
 def test_panel_html_fits_telegram_widget_limits() -> None:
@@ -59,7 +74,7 @@ def test_widget_validation_rejects_invalid_inputs() -> None:
 
 
 async def test_send_owner_widget_and_handlers() -> None:
-    bot = SimpleNamespace(
+    bot = _ns(
         owner_id=777,
         send_widget=AsyncMock(return_value=SimpleNamespace(id=10)),
         answer_widget_query=AsyncMock(return_value=True),
@@ -73,36 +88,38 @@ async def test_send_owner_widget_and_handlers() -> None:
         ),
     )
 
-    await send_owner_widget(bot, "<b>ok</b>", chat_data='{"a":1}')  # type: ignore[arg-type]
+    await send_owner_widget(bot, "<b>ok</b>", chat_data='{"a":1}')
     assert bot.send_widget.await_count == 1
 
     await widget.widget_handler(
-        bot,  # type: ignore[arg-type]
-        SimpleNamespace(from_user=SimpleNamespace(id=777)),  # type: ignore[arg-type]
+        bot,
+        _ns(from_user=SimpleNamespace(id=777)),
     )
     assert bot.send_widget.await_count == 2
 
-    query = SimpleNamespace(
+    query = _ns(
         id="42",
         data="modules",
         chat=SimpleNamespace(id=777),
         message_id=10,
         from_user=SimpleNamespace(id=777),
     )
-    await widget.widget_query_handler(bot, query)  # type: ignore[arg-type]
+    await widget.widget_query_handler(bot, query)
     bot.answer_widget_query.assert_awaited_once()
     bot.edit_message_widget_data.assert_awaited_once()
 
     owner_filter = owner_widget_filter()
-    assert owner_filter(bot, SimpleNamespace(from_user=SimpleNamespace(id=777)))
-    assert not owner_filter(bot, SimpleNamespace(from_user=SimpleNamespace(id=999)))
+    assert await _eval_filter(owner_filter, bot, _ns(from_user=SimpleNamespace(id=777)))
+    assert not await _eval_filter(
+        owner_filter, bot, _ns(from_user=SimpleNamespace(id=999))
+    )
 
 
 async def test_message_waiter_sends_waits_and_cleans_up() -> None:
     waiter = MessageWaiter()
     sent = SimpleNamespace(delete=AsyncMock())
-    reply = SimpleNamespace(text="ok")
-    client = SimpleNamespace(
+    reply = _ns(text="ok")
+    client = _ns(
         send_message=AsyncMock(return_value=sent),
         send_voice=AsyncMock(return_value=sent),
         send_video_note=AsyncMock(return_value=sent),
@@ -111,12 +128,12 @@ async def test_message_waiter_sends_waits_and_cleans_up() -> None:
     async def resolve_soon() -> None:
         await asyncio.sleep(0.01)
         pool_item = waiter.message_pool[1]
-        pool_item.message = reply  # type: ignore[assignment]
+        pool_item.message = reply
         pool_item.event.set()
 
     task = asyncio.create_task(resolve_soon())
     result = await waiter.send_message_wait(
-        client,  # type: ignore[arg-type]
+        client,
         1,
         "hello",
         delete=True,
@@ -129,7 +146,7 @@ async def test_message_waiter_sends_waits_and_cleans_up() -> None:
 
     # Timeout cleans up message_pool
     timed_out = await waiter.send_voice_wait(
-        client,  # type: ignore[arg-type]
+        client,
         2,
         "voice.ogg",
         delete=False,
@@ -154,7 +171,7 @@ def test_system_monitor_storage_is_thread_safe(tmp_path: Path) -> None:
         calls += 1
         return {"mod": "1.0.0"}
 
-    fake_client = SimpleNamespace(
+    fake_client = _ns(
         started_at=0.0,
         loader=SimpleNamespace(
             modules=[],
@@ -171,7 +188,7 @@ def test_system_monitor_storage_is_thread_safe(tmp_path: Path) -> None:
             ),
         ),
     )
-    monitor = SystemMonitor(fake_client)  # type: ignore[arg-type]
+    monitor = SystemMonitor(fake_client)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda _: monitor._storage(), range(8)))
@@ -193,15 +210,15 @@ def test_help_bot_command_does_not_require_global_user() -> None:
 
 async def test_fur_list_avoids_duplicate_registry_fetch() -> None:
     fetch_mock = AsyncMock()
-    manager = SimpleNamespace(
+    manager = _ns(
         installed=lambda: {"a": "1.0.0"},
         registry=SimpleNamespace(
             fetch=fetch_mock,
             list_modules=dict,
         ),
     )
-    msg = SimpleNamespace(edit=AsyncMock())
-    await fur.list._show_modules(msg, manager, fetch_registry=False)  # type: ignore[arg-type]
+    msg = _ns(edit=AsyncMock())
+    await fur.list._show_modules(msg, manager, fetch_registry=False)
     fetch_mock.assert_not_called()
     msg.edit.assert_awaited_once()
 
@@ -212,21 +229,19 @@ async def test_common_helpers_and_lazy_config_import() -> None:
     assert config.config is not None
 
     flt = owner_only_filter()
-    bot = SimpleNamespace(owner_id=55)
-    assert flt(bot, SimpleNamespace(from_user=SimpleNamespace(id=55)))
-    assert not flt(bot, SimpleNamespace(from_user=SimpleNamespace(id=1)))
+    bot = _ns(owner_id=55)
+    assert await _eval_filter(flt, bot, _ns(from_user=SimpleNamespace(id=55)))
+    assert not await _eval_filter(flt, bot, _ns(from_user=SimpleNamespace(id=1)))
 
-    msg = SimpleNamespace(
-        edit=AsyncMock(), reply_text=AsyncMock(return_value="replied")
-    )
-    assert await respond(msg, "hi", is_bot=False) is msg  # type: ignore[arg-type]
+    msg = _ns(edit=AsyncMock(), reply_text=AsyncMock(return_value="replied"))
+    assert await respond(msg, "hi", is_bot=False) is msg
     msg.edit.assert_awaited_once_with("hi")
-    assert await respond(msg, "hi", is_bot=True) == "replied"  # type: ignore[arg-type]
+    assert await respond(msg, "hi", is_bot=True) == "replied"
     msg.reply_text.assert_awaited_once_with("hi")
 
-    status = SimpleNamespace(edit=AsyncMock())
+    status = _ns(edit=AsyncMock())
     reporter = make_progress_reporter(
-        status,  # type: ignore[arg-type]
+        status,
         "**Install**",
         ARCHIVE_INSTALL_STAGES,
     )
@@ -255,12 +270,12 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
         remove_handler=MagicMock(),
         is_connected=False,
     )
-    fear_client = SimpleNamespace(
+    fear_client = _ns(
         _user=user_client,
         _bot=bot_client,
         clients=[user_client, bot_client],
     )
-    fake_mod = SimpleNamespace(
+    fake_mod = _ns(
         user_handler_groups=[(h_default, 0), (h_custom, 3)],
         bot_handler_groups=[],
         secretary_handler_groups=[],
@@ -269,7 +284,7 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
         secretary_handlers=[],
     )
     reg = ModuleHandlerRegistry()
-    reg._add_module_handlers(fear_client, [fake_mod])  # type: ignore[arg-type]
+    reg._add_module_handlers(fear_client, [fake_mod])
     user_client.add_handler.assert_any_call(h_default)
     user_client.add_handler.assert_any_call(h_custom, 3)
 
@@ -281,6 +296,7 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
 
     class Mod(Module):
         settings_model = ModSettings
+        settings: ModSettings
 
         def on_load(self) -> None:
             events.append(f"load:{self.settings.limit}")
@@ -295,13 +311,14 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
             events.append("unload")
 
     storage = SimpleNamespace(data_dir=tmp_path)
-    importer = ModuleImporter(tmp_path / "deps", SimpleNamespace(storage=storage))  # type: ignore[arg-type]
-    fake_py_mod = SimpleNamespace(__name__="test_mod_ns", Mod=Mod)
+    importer = ModuleImporter(tmp_path / "deps", _ns(storage=storage))
+    fake_py_mod = ModuleType("test_mod_ns")
     Mod.__module__ = "test_mod_ns"
+    cast(Any, fake_py_mod).Mod = Mod
 
     instances = importer._instantiate_modules(
-        fake_py_mod,  # type: ignore[arg-type]
-        fear_client,  # type: ignore[arg-type]
+        fake_py_mod,
+        fear_client,
         module_id="sample-mod",
     )
     assert len(instances) == 1
@@ -312,7 +329,7 @@ async def test_handler_groups_module_settings_and_async_lifecycle(
     loader.modules = instances
     await loader.run_async_load_hooks()
     await loader.run_async_unload_hooks()
-    await loader.unload_all_async(fear_client)  # type: ignore[arg-type]
+    await loader.unload_all_async(fear_client)
     assert events == [
         "load:5",
         "load_async",
@@ -353,10 +370,10 @@ async def test_unload_hooks_isolate_exceptions_and_clean_failed_on_load(
             events.append("healthy_unloaded")
 
     loader = ModuleLoader(tmp_path / "modules")
-    fake_fear = SimpleNamespace()
+    fake_fear = _ns()
     loader._loaded_modules = [
-        HealthyUnload(fake_fear),  # type: ignore[arg-type]
-        BrokenUnload(fake_fear),  # type: ignore[arg-type]
+        HealthyUnload(fake_fear),
+        BrokenUnload(fake_fear),
     ]
     await loader.run_async_unload_hooks()
     assert events == ["healthy_unloaded"]
@@ -382,16 +399,17 @@ async def test_unload_hooks_isolate_exceptions_and_clean_failed_on_load(
                 task.cancel()
             events.append("cancel_tasks")
 
+    fake_py_mod = ModuleType("test_broken_ns")
     BrokenOnLoad.__module__ = "test_broken_ns"
-    fake_py_mod = SimpleNamespace(__name__="test_broken_ns", BrokenOnLoad=BrokenOnLoad)
+    cast(Any, fake_py_mod).BrokenOnLoad = BrokenOnLoad
     storage = SimpleNamespace(data_dir=tmp_path)
     importer = ModuleImporter(
         tmp_path / "deps",
-        SimpleNamespace(storage=storage),  # type: ignore[arg-type]
+        _ns(storage=storage),
     )
 
     with pytest.raises(RuntimeError, match="load failed"):
-        importer._instantiate_modules(fake_py_mod, fake_fear)  # type: ignore[arg-type]
+        importer._instantiate_modules(fake_py_mod, fake_fear)
 
     assert "override_unload" in events
     assert "cancel_tasks" in events
@@ -402,21 +420,16 @@ async def test_unload_hooks_isolate_exceptions_and_clean_failed_on_load(
 async def test_restart_helpers_handle_bot_edit_and_not_modified() -> None:
     from pyrogram.errors import MessageNotModified
 
-    from modules.system.handlers.fur.common import (
-        restart_after_bot_message,
-        restart_after_message,
-    )
-
     fear = SimpleNamespace(restart=MagicMock(), restart_message=None)
-    client = SimpleNamespace(fear=fear)
+    client = _ns(fear=fear)
 
-    bot_status = SimpleNamespace(edit=AsyncMock(return_value="edited-bot"))
-    await restart_after_bot_message(client, bot_status, "done")  # type: ignore[arg-type]
+    bot_status = _ns(edit=AsyncMock(return_value="edited-bot"))
+    await restart_after_bot_message(client, bot_status, "done")
     bot_status.edit.assert_awaited_once_with("done")
     assert fear.restart_message == "edited-bot"
     fear.restart.assert_called_once()
 
-    user_status = SimpleNamespace(edit=AsyncMock(side_effect=MessageNotModified()))
-    await restart_after_message(client, user_status, "same")  # type: ignore[arg-type]
+    user_status = _ns(edit=AsyncMock(side_effect=MessageNotModified()))
+    await restart_after_message(client, user_status, "same")
     assert fear.restart_message is user_status
     assert fear.restart.call_count == 2

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -84,4 +84,4 @@ class _LazySettings:
         return getattr(get_settings(), name)
 
 
-config: Settings = _LazySettings()  # type: ignore[assignment]
+config: Settings = cast(Settings, _LazySettings())

@@ -244,7 +244,7 @@ class ModuleImporter:
                     instance = cls(client)
                     settings = self._load_module_settings(cls, module_id)
                     if settings is not None:
-                        instance.settings = settings
+                        instance.settings = settings  # ty: ignore[missing-attribute]
                     try:
                         instance.on_load()
                     except Exception:
@@ -297,7 +297,13 @@ class ModuleImporter:
         for module in modules:
             hook = getattr(module, "on_load_async", None)
             if callable(hook):
-                await hook()
+                try:
+                    await hook()
+                except Exception:
+                    log.exception(
+                        "Failed async load hook for module %s",
+                        type(module).__name__,
+                    )
 
     @staticmethod
     async def _unload_instances_async(modules: list[Module]) -> None:
