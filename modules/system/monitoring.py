@@ -30,9 +30,35 @@ def _read_meminfo(path: Path = Path("/proc/meminfo")) -> dict[str, int]:
 
 def _read_cpu_times(path: Path = Path("/proc/stat")) -> tuple[int, int]:
     line = path.read_text(encoding="ascii").splitlines()[0]
-    values = [int(value) for value in line.split()[1:]]
+    values = [int(value) for value in line.split()[1:9]]
     idle = values[3] + (values[4] if len(values) > 4 else 0)
     return sum(values), idle
+
+
+def _windows_cpu_times() -> tuple[int, int] | None:
+    if sys.platform != "win32":
+        return None
+
+    class FileTime(ctypes.Structure):
+        _fields_ = [("low", ctypes.c_ulong), ("high", ctypes.c_ulong)]
+
+    def as_int(value: FileTime) -> int:
+        return (value.high << 32) | value.low
+
+    idle, kernel, user = FileTime(), FileTime(), FileTime()
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    get_system_times = kernel32.GetSystemTimes
+    get_system_times.argtypes = [
+        ctypes.POINTER(FileTime),
+        ctypes.POINTER(FileTime),
+        ctypes.POINTER(FileTime),
+    ]
+    get_system_times.restype = ctypes.c_int
+    if not get_system_times(
+        ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
+    ):
+        return None
+    return as_int(kernel) + as_int(user), as_int(idle)
 
 
 def _cpu_percent(before: tuple[int, int], after: tuple[int, int]) -> float | None:
@@ -155,10 +181,16 @@ def _windows_process_memory() -> int | None:
     counters.cb = ctypes.sizeof(counters)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
     process = kernel32.GetCurrentProcess()
-    if not psapi.GetProcessMemoryInfo(
-        process, ctypes.byref(counters), counters.cb
-    ):
+    get_memory_info = psapi.GetProcessMemoryInfo
+    get_memory_info.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(ProcessMemoryCounters),
+        ctypes.c_ulong,
+    ]
+    get_memory_info.restype = ctypes.c_int
+    if not get_memory_info(process, ctypes.byref(counters), counters.cb):
         return None
     return int(counters.WorkingSetSize)
 
@@ -168,9 +200,11 @@ def _windows_handle_count() -> int | None:
         return None
     count = ctypes.c_ulong()
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    if not kernel32.GetProcessHandleCount(
-        kernel32.GetCurrentProcess(), ctypes.byref(count)
-    ):
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    get_handle_count = kernel32.GetProcessHandleCount
+    get_handle_count.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    get_handle_count.restype = ctypes.c_int
+    if not get_handle_count(kernel32.GetCurrentProcess(), ctypes.byref(count)):
         return None
     return int(count.value)
 
@@ -192,6 +226,8 @@ class SystemMonitor:
         self._storage_metrics: tuple[int, int, int] | None = None
 
     def render(self, view: str = "overview") -> str:
+        if view == "help":
+            return self.render_help()
         if view == "modules":
             return self._render_modules()
         if view == "disk":
@@ -203,7 +239,7 @@ class SystemMonitor:
         if view == "process":
             return self._render_process()
         if view != "overview":
-            return self._render_help()
+            return self.render_help()
         return (
             f" **FearClient System**\n\n"
             f"{self._render_cpu()}\n\n"
@@ -214,7 +250,7 @@ class SystemMonitor:
         )
 
     @staticmethod
-    def _render_help() -> str:
+    def render_help() -> str:
         return (
             "**System monitoring**\n"
             ".sys - overview\n"
@@ -226,13 +262,20 @@ class SystemMonitor:
         )
 
     def _host_cpu(self) -> float | None:
-        if sys.platform.startswith("linux"):
-            try:
+        try:
+            if sys.platform.startswith("linux"):
                 before = _read_cpu_times()
                 time.sleep(0.25)
                 return _cpu_percent(before, _read_cpu_times())
-            except (OSError, ValueError, IndexError):
-                return None
+            if sys.platform == "win32":
+                before = _windows_cpu_times()
+                if before is None:
+                    return None
+                time.sleep(0.25)
+                after = _windows_cpu_times()
+                return _cpu_percent(before, after) if after is not None else None
+        except (OSError, ValueError, IndexError):
+            return None
         return None
 
     def _render_cpu(self) -> str:

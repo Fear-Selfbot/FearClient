@@ -61,7 +61,7 @@ Each module version has a separate environment. The runtime exposes active modul
 
 The built-in System module currently provides help/reload and FUR management commands:
 
-- `.help`, `.reload`
+- `.help`, `.reload`, `.sys [cpu|memory|disk|process|modules]`
 - `.flist`, `.fins <module_id[@version]>`
 - `.finsz` (reply to its prompt with a ZIP archive), `.finsurl <https://...zip> [sha256]`
 - `.fupd [module_id]`, `.frem <module_id>`

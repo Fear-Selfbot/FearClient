@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import time
+from typing import TYPE_CHECKING
 from asyncio.tasks import Task
 
 from fearModule.client import FearClient as BaseFearClient
@@ -14,6 +15,9 @@ from src.loader.loader import ModuleLoader
 
 from .utils.createInstance import create_bot, create_user
 
+if TYPE_CHECKING:
+    from modules.system.monitoring import SystemMonitor
+
 log = logging.getLogger(__name__)
 
 
@@ -22,6 +26,7 @@ class FearClient(BaseFearClient):
         self, name: str, api_id: int, api_hash: str, phone: str, password: str
     ) -> None:
         self.started_at = time.monotonic()
+        self.system_monitor: SystemMonitor | None = None
         self.name = name
         self.api_id = api_id
         self.api_hash = api_hash
