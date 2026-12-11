@@ -101,7 +101,9 @@ async def system_handler(client: Client, message: Message) -> None:
         )
         return
 
-    view = (\n        arguments[0] if len(arguments) == 1 else ("help" if arguments else "overview")\n    )
+    view = (
+        arguments[0] if len(arguments) == 1 else ("help" if arguments else "overview")
+    )
 
     try:
         report = await asyncio.to_thread(monitor.render, view)
