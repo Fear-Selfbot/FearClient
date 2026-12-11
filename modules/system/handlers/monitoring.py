@@ -8,7 +8,6 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
-
 log = logging.getLogger(__name__)
 
 
