@@ -31,6 +31,5 @@ def create_bot(client: FearClient) -> FearBot:
         name=f"{client.name}_bot",
         api_id=client.api_id,
         api_hash=client.api_hash,
-        phone_number=client.phone,
         **get_settings("src/client/plugins/bot"),
     )

@@ -15,7 +15,7 @@ from src.client.client import FearClient
 log = logging.getLogger(__name__)
 
 
-async def main():
+async def main() -> None:
     log.info("Preparing Fear clients")
     client = FearClient(
         name=config.NAME,
@@ -26,9 +26,16 @@ async def main():
     )
 
     loop = asyncio.get_running_loop()
+    shutdown_tasks: set[asyncio.Task[None]] = set()
+    shutdown_started = False
 
     async def shutdown() -> None:
+        nonlocal shutdown_started
+        if shutdown_started:
+            return
+        shutdown_started = True
         log.info("Stopping Telegram clients after shutdown signal")
+        await client.loader.unload_all_async(client)
         telegram_clients = (
             getattr(client, "_user", None),
             getattr(client, "_bot", None),
@@ -42,16 +49,21 @@ async def main():
             return_exceptions=True,
         )
 
+    def schedule_shutdown() -> None:
+        task = asyncio.create_task(shutdown())
+        shutdown_tasks.add(task)
+        task.add_done_callback(shutdown_tasks.discard)
+
     for shutdown_signal in (signal.SIGINT, signal.SIGTERM):
         try:
-            loop.add_signal_handler(
-                shutdown_signal,
-                lambda: asyncio.create_task(shutdown()),
-            )
-        except (NotImplementedError, RuntimeError):
+            loop.add_signal_handler(shutdown_signal, schedule_shutdown)
+        except NotImplementedError, RuntimeError:
             log.warning("Signal handler for %s is unavailable", shutdown_signal)
 
-    await client.start()
+    try:
+        await client.start()
+    except asyncio.CancelledError, KeyboardInterrupt:
+        await shutdown()
 
 
 if __name__ == "__main__":
@@ -67,6 +79,8 @@ if __name__ == "__main__":
     loop = asyncio.new_event_loop()
     try:
         loop.run_until_complete(main())
+    except KeyboardInterrupt:
+        pass
     finally:
         loop.run_until_complete(loop.shutdown_asyncgens())
         loop.close()

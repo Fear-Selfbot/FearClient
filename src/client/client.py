@@ -80,6 +80,7 @@ class FearClient(BaseFearClient):
                 self.startup = False
 
         self.loader.load_in_client(self)
+        await self.loader.run_async_load_hooks()
 
     async def start(self) -> None:
         await self.setup()
@@ -97,8 +98,10 @@ class FearClient(BaseFearClient):
         await asyncio.gather(
             *(client.stop(block=True, clear_handlers=True) for client in self.clients)
         )
+        await self.loader.run_async_unload_hooks()
 
         self.loader.load_in_client(self)
+        await self.loader.run_async_load_hooks()
 
         await asyncio.gather(*(client.start() for client in self.clients))
 

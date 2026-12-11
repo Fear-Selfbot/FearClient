@@ -1,12 +1,19 @@
+import asyncio
+
 from fearModule import ClientType, Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
+from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
-from .common import get_args, restart_after_bot_message, restart_after_message
-from .list import _owner_filter
+from .common import (
+    get_args,
+    respond,
+    restart_after_bot_message,
+    restart_after_message,
+)
 
 
 async def _update_handler(
@@ -21,22 +28,33 @@ async def _update_handler(
     prefix = "/" if is_bot else "."
 
     if len(args) > 1:
-        error = f"Использование: `{prefix}fupd [module_id]`"
-        await message.reply_text(error) if is_bot else await message.edit(error)
+        await respond(
+            message,
+            f"Использование: `{prefix}fupd [module_id]`",
+            is_bot=is_bot,
+        )
         return
 
     try:
-        await manager.refresh()
+        installed, _ = await asyncio.gather(
+            asyncio.to_thread(manager.installed),
+            manager.refresh(),
+        )
     except ModuleInstallError as exc:
-        error = f"Не удалось получить реестр FUR:\n{exc}"
-        await message.reply_text(error) if is_bot else await message.edit(error)
+        await respond(
+            message,
+            f"Не удалось получить реестр FUR:\n{exc}",
+            is_bot=is_bot,
+        )
         return
 
-    installed = manager.installed()
     targets = [args[0].lower()] if args else sorted(installed)
     if not targets:
-        text = "Нет установленных модулей для обновления."
-        await message.reply_text(text) if is_bot else await message.edit(text)
+        await respond(
+            message,
+            "Нет установленных модулей для обновления.",
+            is_bot=is_bot,
+        )
         return
 
     updated: list[str] = []
@@ -70,14 +88,12 @@ async def _update_handler(
     if updated:
         text = "\n".join(lines) + "\n\nПерезапускаю FearClient..."
         if is_bot:
-            status = await message.reply_text(text)
-            if status:
-                await restart_after_bot_message(client, status, text)
+            status = await respond(message, text, is_bot=True)
+            await restart_after_bot_message(client, status)
         else:
             await restart_after_message(client, message, text)
     else:
-        text = "\n".join(lines)
-        await message.reply_text(text) if is_bot else await message.edit(text)
+        await respond(message, "\n".join(lines), is_bot=is_bot)
 
 
 async def update_handler(client: Client, message: Message) -> None:
@@ -97,5 +113,5 @@ bot_command = Command(
     "fupd", "/", "Update one module or all installed modules", ClientType.BOT
 )
 bot_command.add_handler(
-    MessageHandler(update_bot_handler, bot_command.filter & _owner_filter())
+    MessageHandler(update_bot_handler, bot_command.filter & owner_only_filter())
 )

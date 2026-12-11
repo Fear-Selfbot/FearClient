@@ -7,7 +7,12 @@ from pyrogram.types import Message
 
 from src.fur.exceptions import ModuleInstallError
 
-from .common import get_args, restart_after_message
+from .common import (
+    REGISTRY_INSTALL_STAGES,
+    get_args,
+    make_progress_reporter,
+    restart_after_message,
+)
 
 _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 
@@ -28,23 +33,12 @@ async def install_url_handler(client: Client, message: Message) -> None:
         await message.edit("SHA256 должен содержать 64 шестнадцатеричных символа.")
         return
 
-    stages = [
-        "Скачивание архива и проверка SHA256",
-        "Проверка архива и распаковка",
-        "Установка зависимостей",
-        "Активация модуля",
-    ]
-
-    async def report_progress(stage: str) -> None:
-        current = stages.index(stage)
-        lines = ["**Установка ZIP по ссылке**", ""]
-        for index, name in enumerate(stages):
-            marker = "✅" if index < current else "⏳" if index == current else "▫️"
-            lines.append(f"{marker} {name}")
-        await message.edit("\n".join(lines))
-
-    await message.edit(
-        "**Установка ZIP по ссылке**\n\n⏳ Проверка адреса и скачивание архива..."
+    title = "**Установка ZIP по ссылке**"
+    await message.edit(f"{title}\n\n⏳ Проверка адреса и скачивание архива...")
+    report_progress = make_progress_reporter(
+        message,
+        title,
+        REGISTRY_INSTALL_STAGES,
     )
 
     try:
@@ -71,6 +65,4 @@ command = Command(
     "Install a module from a direct ZIP URL",
     ClientType.USER,
 )
-command.add_handler(
-    MessageHandler(install_url_handler, command.filter & filters.me)
-)
+command.add_handler(MessageHandler(install_url_handler, command.filter & filters.me))

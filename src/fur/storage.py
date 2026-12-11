@@ -172,39 +172,45 @@ class ModuleStorage(ModuleStorageInterface):
         version: str | None = None,
     ) -> ModuleManifest:
         """Read and validate a module manifest."""
-        selected_version = version or self.get_installed_version(module_id)
+        with self._lock:
+            selected_version = version or self.get_installed_version(module_id)
 
-        if selected_version is None:
-            raise ModuleTransactionError(f"Module is not installed: {module_id}")
+            if selected_version is None:
+                raise ModuleTransactionError(f"Module is not installed: {module_id}")
 
-        module_dir = self.get_module_dir(module_id, selected_version)
-        self._ensure_existing_directory(module_dir)
+            module_dir = self.get_module_dir(module_id, selected_version)
+            self._ensure_existing_directory(module_dir)
 
-        manifest_path = module_dir / "fear-module.json"
+            manifest_path = module_dir / "fear-module.json"
 
-        if manifest_path.is_symlink() or not manifest_path.is_file():
-            raise ModuleTransactionError(
-                f"Module manifest is missing or invalid: {manifest_path}"
-            )
+            if manifest_path.is_symlink() or not manifest_path.is_file():
+                raise ModuleTransactionError(
+                    f"Module manifest is missing or invalid: {manifest_path}"
+                )
 
-        try:
-            data = json.loads(
-                manifest_path.read_text(encoding="utf-8"),
-                object_pairs_hook=self._reject_duplicate_keys,
-            )
-            manifest = ModuleManifest.model_validate(data)
+            try:
+                data = json.loads(
+                    manifest_path.read_text(encoding="utf-8"),
+                    object_pairs_hook=self._reject_duplicate_keys,
+                )
+                manifest = ModuleManifest.model_validate(data)
 
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-            raise ModuleTransactionError(
-                f"Cannot read manifest for {module_id}@{selected_version}: {exc}"
-            ) from exc
+            except (
+                OSError,
+                UnicodeDecodeError,
+                json.JSONDecodeError,
+                ValueError,
+            ) as exc:
+                raise ModuleTransactionError(
+                    f"Cannot read manifest for {module_id}@{selected_version}: {exc}"
+                ) from exc
 
-        if manifest.id != module_id or manifest.version != selected_version:
-            raise ModuleTransactionError(
-                f"Manifest identity mismatch for {module_id}@{selected_version}"
-            )
+            if manifest.id != module_id or manifest.version != selected_version:
+                raise ModuleTransactionError(
+                    f"Manifest identity mismatch for {module_id}@{selected_version}"
+                )
 
-        return manifest
+            return manifest
 
     # ------------------------------------------------------------------
     # Version management
@@ -214,30 +220,31 @@ class ModuleStorage(ModuleStorageInterface):
         """Return all locally stored versions of a module."""
         self._validate_module_id(module_id)
 
-        module_root = self.modules_dir / module_id
+        with self._lock:
+            module_root = self.modules_dir / module_id
 
-        if module_root.is_symlink():
-            raise ModuleTransactionError(
-                f"Module directory cannot be a symlink: {module_root}"
+            if module_root.is_symlink():
+                raise ModuleTransactionError(
+                    f"Module directory cannot be a symlink: {module_root}"
+                )
+
+            if not module_root.exists():
+                return []
+
+            self._ensure_existing_directory(module_root)
+
+            versions = [
+                path.name
+                for path in module_root.iterdir()
+                if path.is_dir()
+                and not path.is_symlink()
+                and _VERSION_PATTERN.fullmatch(path.name)
+            ]
+
+            return sorted(
+                versions,
+                key=lambda value: tuple(int(part) for part in value.split(".")),
             )
-
-        if not module_root.exists():
-            return []
-
-        self._ensure_existing_directory(module_root)
-
-        versions = [
-            path.name
-            for path in module_root.iterdir()
-            if path.is_dir()
-            and not path.is_symlink()
-            and _VERSION_PATTERN.fullmatch(path.name)
-        ]
-
-        return sorted(
-            versions,
-            key=lambda value: tuple(int(part) for part in value.split(".")),
-        )
 
     def remove_module_version(
         self,

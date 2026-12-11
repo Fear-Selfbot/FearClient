@@ -1,3 +1,5 @@
+import asyncio
+
 from fearModule import ClientType, Command, FearBot, Module
 from fearModule.fur.manager import ModuleManager
 from pyrogram import Client, filters
@@ -12,12 +14,10 @@ from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
-    User,
 )
 
+from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError
-
-user: Client | None = None
 
 
 def _version_key(version: str) -> tuple[int, int, int]:
@@ -34,9 +34,20 @@ def _modules_keyboard(manager: ModuleManager) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
-async def _show_modules(message: Message, manager: ModuleManager) -> None:
-    installed = manager.installed()
-    await manager.registry.fetch()
+async def _show_modules(
+    message: Message,
+    manager: ModuleManager,
+    *,
+    fetch_registry: bool = True,
+) -> None:
+    if fetch_registry:
+        installed, _ = await asyncio.gather(
+            asyncio.to_thread(manager.installed),
+            manager.registry.fetch(),
+        )
+    else:
+        installed = await asyncio.to_thread(manager.installed)
+
     registry = manager.registry.list_modules()
 
     if not registry:
@@ -100,7 +111,7 @@ async def list_handler(client: Client, message: Message) -> None:
     except ModuleInstallError as exc:
         await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
         return
-    await _show_modules(message, manager)
+    await _show_modules(message, manager, fetch_registry=False)
 
 
 async def list_bot_handler(client: Client, message: Message) -> None:
@@ -112,7 +123,7 @@ async def list_bot_handler(client: Client, message: Message) -> None:
         return
     status = await message.reply_text("Загружаю каталог FUR...")
     if status:
-        await _show_modules(status, manager)
+        await _show_modules(status, manager, fetch_registry=False)
 
 
 async def _list_callback(
@@ -135,7 +146,6 @@ async def _list_callback(
         await callback.answer("Недостаточно прав.", show_alert=True)
         return
 
-    client = Module.castBot(client) if is_bot else Module.castUser(client)
     manager = client.fear.module_manager
     data = callback.data
 
@@ -190,19 +200,8 @@ async def list_bot_callback(client: Client, callback: CallbackQuery) -> None:
     await _list_callback(client, callback)
 
 
-def get_user() -> User:
-    if user and user.me:
-        return user.me
-    raise NotImplementedError("Define user client in 'on_load()' method")
-
-
 def _owner_filter():
-    return filters.create(
-        lambda _, client, update: (
-            update.from_user is not None
-            and update.from_user.id == client.owner_id
-        )
-    )
+    return owner_only_filter()
 
 
 def command() -> Command:
@@ -222,16 +221,13 @@ def command() -> Command:
     return _command
 
 
-bot_command = Command(
-    "flist", "/", "List modules available in FUR", ClientType.BOT
-)
+bot_command = Command("flist", "/", "List modules available in FUR", ClientType.BOT)
 bot_command.add_handler(
     MessageHandler(list_bot_handler, bot_command.filter & _owner_filter())
 )
 bot_command.add_handler(
     CallbackQueryHandler(
         list_bot_callback,
-        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
-        & _owner_filter(),
+        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$") & _owner_filter(),
     )
 )

@@ -1,9 +1,10 @@
-"""Validated environment settings, instantiated explicitly during startup."""
+"""Validated environment settings, loaded lazily on first access."""
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -68,12 +69,19 @@ class Settings(BaseSettings):
     proxy: PROXYSettings = Field(default_factory=PROXYSettings)
 
 
-config = Settings()
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Instantiate and cache application settings, ensuring session directory exists."""
+    settings = Settings()  # type: ignore[call-arg]
+    settings.SESSIONS_DIR.mkdir(exist_ok=True, parents=True)
+    return settings
 
-config.SESSIONS_DIR.mkdir(exist_ok=True, parents=True)
 
-# if not config.DATA_DIR.exists():
-#     os.mkdir(config.DATA_DIR)
+class _LazySettings:
+    """Proxy preserving `from config import config` without import-time I/O."""
 
-# if not config.SESSIONS_DIR.exists():
-#     os.mkdir(config.SESSIONS_DIR)
+    def __getattr__(self, name: str) -> Any:
+        return getattr(get_settings(), name)
+
+
+config: Settings = _LazySettings()  # type: ignore[assignment]

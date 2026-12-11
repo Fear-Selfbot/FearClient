@@ -3,11 +3,15 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import inspect
+import json
 import logging
+import os
+import re
 import sys
+import tempfile
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fearModule import Module
 from fearModule.client import FearClient
@@ -16,6 +20,7 @@ if TYPE_CHECKING:
     from src.fur.manager import ModuleManager
 
 log = logging.getLogger(__name__)
+_SAFE_CONFIG_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 
 class ModuleImporter:
@@ -178,10 +183,54 @@ class ModuleImporter:
 
         return imported
 
-    @staticmethod
+    def _load_module_settings(
+        self,
+        module_cls: type[Module],
+        module_id: str | None,
+    ) -> Any:
+        settings_cls = getattr(module_cls, "settings_model", None)
+        if settings_cls is None:
+            return None
+
+        if (
+            self.module_manager is None
+            or not module_id
+            or not _SAFE_CONFIG_ID.fullmatch(module_id)
+        ):
+            return settings_cls()
+
+        config_dir = (self.module_manager.storage.data_dir / "module-configs").resolve()
+        config_path = config_dir / f"{module_id}.json"
+
+        if config_path.is_symlink():
+            raise RuntimeError(f"Module config cannot be a symlink: {config_path}")
+
+        if config_path.is_file():
+            data = json.loads(config_path.read_text(encoding="utf-8"))
+            return settings_cls.model_validate(data)
+
+        instance = settings_cls()
+        config_dir.mkdir(parents=True, exist_ok=True)
+        descriptor, temp_name = tempfile.mkstemp(
+            prefix=f".{module_id}.",
+            suffix=".tmp",
+            dir=config_dir,
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                file.write(instance.model_dump_json(indent=2))
+                file.write("\n")
+            os.replace(temp_path, config_path)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        return instance
+
     def _instantiate_modules(
+        self,
         imported: ModuleType,
         client: FearClient,
+        module_id: str | None = None,
     ) -> list[Module]:
         instances: list[Module] = []
 
@@ -193,16 +242,13 @@ class ModuleImporter:
                     and cls.__module__ == imported.__name__
                 ):
                     instance = cls(client)
+                    settings = self._load_module_settings(cls, module_id)
+                    if settings is not None:
+                        instance.settings = settings
                     try:
                         instance.on_load()
                     except Exception:
-                        try:
-                            instance.on_unload()
-                        except Exception:
-                            log.exception(
-                                "Failed to clean up partially loaded module %s",
-                                cls.__name__,
-                            )
+                        ModuleImporter._unload_instances([instance])
                         raise
 
                     instances.append(instance)
@@ -236,3 +282,33 @@ class ModuleImporter:
                 module.on_unload()
             except Exception:
                 log.exception("Failed to unload module %s", type(module).__name__)
+            cancel_tasks = getattr(module, "cancel_tasks", None)
+            if callable(cancel_tasks):
+                try:
+                    cancel_tasks()
+                except Exception:
+                    log.exception(
+                        "Failed to cancel tasks for module %s",
+                        type(module).__name__,
+                    )
+
+    @staticmethod
+    async def _run_async_load_hooks(modules: list[Module]) -> None:
+        for module in modules:
+            hook = getattr(module, "on_load_async", None)
+            if callable(hook):
+                await hook()
+
+    @staticmethod
+    async def _unload_instances_async(modules: list[Module]) -> None:
+        for module in reversed(modules):
+            hook = getattr(module, "on_unload_async", None)
+            if callable(hook):
+                try:
+                    await hook()
+                except Exception:
+                    log.exception(
+                        "Failed async unload hook for module %s",
+                        type(module).__name__,
+                    )
+        ModuleImporter._unload_instances(modules)
