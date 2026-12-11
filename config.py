@@ -84,4 +84,4 @@ class _LazySettings:
         return getattr(get_settings(), name)
 
 
-config = cast(Settings, _LazySettings())
+config: Settings = cast(Settings, _LazySettings())

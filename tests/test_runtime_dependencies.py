@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -96,7 +97,7 @@ def test_loader_keeps_runtime_site_packages_ahead_of_module_environments(
 
     loader = ModuleLoader(
         modules_path=tmp_path / "modules",
-        module_manager=manager,
+        module_manager=cast(Any, manager),
     )
     loader._prepare_dependency_paths()
 
