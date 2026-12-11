@@ -463,10 +463,7 @@ class SystemMonitor:
 
     def _storage(self) -> tuple[int, int, int]:
         now = time.monotonic()
-        if (
-            self._storage_metrics is not None
-            and now - self._storage_checked_at < 60
-        ):
+        if self._storage_metrics is not None and now - self._storage_checked_at < 60:
             return self._storage_metrics
 
         manager = self.client.module_manager
