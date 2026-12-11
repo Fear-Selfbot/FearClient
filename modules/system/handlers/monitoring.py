@@ -8,6 +8,10 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
+
+log = logging.getLogger(__name__)
+
+
 async def system_handler(client: Client, message: Message) -> None:
     fear_client = Module.castUser(client).fear
     monitor = fear_client.system_monitor
@@ -29,9 +33,6 @@ async def system_handler(client: Client, message: Message) -> None:
         )
         return
     await message.edit(report)
-
-
-log = logging.getLogger(__name__)
 
 
 command = Command(
