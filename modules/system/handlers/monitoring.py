@@ -44,8 +44,7 @@ def _format_report(report: str, view: str) -> str:
             "• `.sys process` — process resource usage\n"
             "• `.sys modules` — installed modules and load timings\n\n"
             "**Actions**\n"
-            "• `.sys restart bot` — restart the FearClient process\n"
-            "• `.sys restart server` — VPS reboot (requires a host-side agent; unavailable until configured)"
+            "• `.sys restart bot` — restart the FearClient process"
         )
 
     if view == "overview":
@@ -58,8 +57,7 @@ def _format_report(report: str, view: str) -> str:
             "**Commands**\n"
             "• `.sys cpu` · `.sys memory` · `.sys disk`\n"
             "• `.sys process` · `.sys modules` · `.sys help`\n"
-            "• `.sys restart bot` — restart FearClient\n"
-            "• `.sys restart server` — VPS reboot (host agent required)"
+            "• `.sys restart bot` — restart FearClient"
         )
 
     return f"{report}\n\nUse `.sys help` to see all commands."

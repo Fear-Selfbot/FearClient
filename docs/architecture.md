@@ -43,7 +43,6 @@ Each module version has a separate environment. The runtime exposes active modul
 - `.sys cpu|memory|disk|process|modules`: focused diagnostics.
 - `.sys help`: command reference.
 - `.sys restart bot`: replace the FearClient process. In Docker, the container's PID 1 is replaced in-place.
-- `.sys restart server`: intentionally disabled until a separately installed, authenticated host-side control agent exists.
 
 The companion bot's administrative commands remain owner-restricted. The system command is registered on the authenticated user client and filtered to messages sent by that account.
 

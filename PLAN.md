@@ -35,7 +35,7 @@ Security boundary: archive validation and network restrictions do not sandbox Py
 - [x] Improve the Telegram report layout with Markdown, restrained icons, inline command hints, and a command reference.
 - [x] Add a process-level FearClient restart command.
 
-The VPS/host OS reboot command remains intentionally disabled. The current in-process module architecture cannot safely expose a privileged host-control socket: any loaded module would inherit access to it. Revisit after module execution isolation and a dedicated authenticated host-side agent exist.
+Host OS reboot integration is not exposed. The current in-process module architecture cannot safely expose a privileged host-control socket: any loaded module would inherit access to it. Revisit only after module execution isolation and a dedicated authenticated host-side agent exist.
 
 Per-module CPU and memory attribution needs separate consideration. A shared Python process does not provide reliable resource accounting for each imported module by default. If per-module execution time is needed, it should be measured through explicit instrumentation of handlers and background tasks rather than presented as exact OS-level CPU usage.
 

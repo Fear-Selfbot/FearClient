@@ -17,11 +17,12 @@ def test_overview_formats_sections_and_lists_commands() -> None:
     assert "💽 **Disk** · `.sys disk`" in report
     assert "📊 **FearClient process** · `.sys process`" in report
     assert "`.sys restart bot`" in report
-    assert "`.sys restart server`" in report
+    assert "`.sys restart server`" not in report
 
 
 def test_help_explains_restart_boundary() -> None:
     report = _format_report("unused", "help")
 
     assert "`.sys restart bot`" in report
-    assert "host-side agent" in report
+    assert "`.sys restart server`" not in report
+    assert "host-side agent" not in report
