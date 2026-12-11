@@ -88,17 +88,6 @@ async def system_handler(client: Client, message: Message) -> None:
         restart_process()
         return
 
-    if arguments == ["restart", "server"]:
-        await message.edit(
-            "⚠️ **VPS reboot is not configured.**\n\n"
-            "FearClient runs in a read-only Docker container without a host-control "
-            "channel. Rebooting the VPS requires a separately installed, authenticated "
-            "host-side agent. This command is intentionally non-destructive until "
-            "that integration exists.",
-            parse_mode=ParseMode.MARKDOWN,
-        )
-        return
-
     view = (
         arguments[0] if len(arguments) == 1 else ("help" if arguments else "overview")
     )
