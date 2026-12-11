@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+from importlib.metadata import PackageNotFoundError, version
 import os
 import shutil
 import sys
@@ -203,15 +204,13 @@ class SystemMonitor:
             return self._render_process()
         if view != "overview":
             return self._render_help()
-        return "\n\n".join(
-            (
-                " **FearClient System**",
-                self._render_cpu(),
-                self._render_memory(),
-                self._render_disk(),
-                self._render_process(),
-                self._render_runtime(),
-            )
+        return (
+            f" **FearClient System**\n\n"
+            f"{self._render_cpu()}\n\n"
+            f"{self._render_memory()}\n\n"
+            f"{self._render_disk()}\n\n"
+            f"{self._render_process()}\n\n"
+            f"{self._render_runtime()}"
         )
 
     @staticmethod
@@ -406,10 +405,8 @@ class SystemMonitor:
     @staticmethod
     def _client_version() -> str:
         try:
-            from importlib.metadata import version
-
             return version("fear-selfbot")
-        except Exception:
+        except PackageNotFoundError:
             return "unknown"
 
     def _storage(self) -> tuple[int, int, int]:
