@@ -239,14 +239,21 @@ class SystemMonitor:
     def _render_cpu(self) -> str:
         host_cpu = self._host_cpu()
         process_cpu = self._process_cpu()
+        host_text = f"{host_cpu:.1f}%" if host_cpu is not None else "N/A"
+        process_text = (
+            f"{process_cpu:.1f}% average since startup"
+            if process_cpu is not None
+            else "N/A"
+        )
+        temperature = _linux_temperature() if sys.platform.startswith("linux") else None
+        temperature_text = (
+            f"{temperature:.1f} °C" if temperature is not None else "N/A"
+        )
         return (
             "**CPU**\n"
-            f"Host utilization: {host_cpu:.1f}%\n" if host_cpu is not None
-            else "**CPU**\nHost utilization: N/A\n"
-        ) + f"FearClient process: {process_cpu:.1f}%" if process_cpu is not None else (
-            "**CPU**\nHost utilization: "
-            + (f"{host_cpu:.1f}%" if host_cpu is not None else "N/A")
-            + "\nFearClient process: N/A"
+            f"Host utilization: {host_text}\n"
+            f"FearClient process: {process_text}\n"
+            f"Temperature: {temperature_text}"
         )
 
     def _process_cpu(self) -> float | None:
