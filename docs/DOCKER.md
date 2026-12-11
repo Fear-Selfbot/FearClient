@@ -15,10 +15,18 @@ Set `API_ID`, `API_HASH`, `PHONE`, `PASSWORD`, and `NAME` in `.env`, then build 
 
 ```bash
 docker compose up -d --build
-docker compose logs -f fearclient
+docker compose logs -f FearClient
 ```
 
 The first startup performs Telegram QR authentication. Follow the QR code printed in the container logs. Once authentication completes, the session is kept in the `fear-data` volume and is reused after restarts.
+
+after scanning QR-Code use
+
+```bash
+docker attach FearClient
+```
+
+And enter your account password.
 
 ## Operations
 
