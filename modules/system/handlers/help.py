@@ -3,15 +3,16 @@ from fearModule.module import Module
 from fearModule.types import ClientType
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
-from pyrogram.types import Message, User
-
-user: Client | None = None
+from pyrogram.types import Message
 
 
-def get_user() -> User:
-    if user and user.me:
-        return user.me
-    raise NotImplementedError("Define user client in 'on_load()' method")
+def _owner_filter():
+    return filters.create(
+        lambda _, client, update: (
+            update.from_user is not None
+            and update.from_user.id == getattr(client, "owner_id", None)
+        )
+    )
 
 
 async def help_handler(client: Client, message: Message) -> None:
@@ -58,7 +59,8 @@ async def help_handler_bot(client: Client, message: Message) -> None:
 def botCommand() -> Command:
     _botCommand = Command("help", "/", "Returns all commands", ClientType.BOT)
     _botHandler = MessageHandler(
-        help_handler_bot, _botCommand.filter & filters.chat(get_user().id)
+        help_handler_bot,
+        _botCommand.filter & _owner_filter(),
     )
     _botCommand.add_handler(_botHandler)
     return _botCommand

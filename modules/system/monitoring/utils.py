@@ -8,17 +8,24 @@ def _directory_size(path: Path) -> int:
     total = 0
     if not path.is_dir() or path.is_symlink():
         return total
-    for root, directories, files in os.walk(path, followlinks=False):
-        directories[:] = [
-            name for name in directories if not (Path(root) / name).is_symlink()
-        ]
-        for name in files:
-            file_path = Path(root) / name
-            try:
-                if not file_path.is_symlink() and file_path.is_file():
-                    total += file_path.stat().st_size
-            except OSError:
-                continue
+
+    stack = [path]
+    while stack:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(Path(entry.path))
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
     return total
 
 

@@ -1,7 +1,7 @@
 from fearModule.client import FearClient
 from fearModule.module import Module
 
-from .handlers import fur, help, monitoring, reload
+from .handlers import fur, help, monitoring, reload, widget
 from .monitoring import SystemMonitor
 
 
@@ -15,8 +15,6 @@ class System(Module):
 
     def on_load(self) -> None:
         monitoring.set_monitor(SystemMonitor(self.client))
-        help.user = self.client._user
-        fur.list.user = self.client._user
 
         helpBot = help.botCommand()
         furList = fur.list.command()
@@ -27,6 +25,7 @@ class System(Module):
                 helpBot,
                 reload.command,
                 monitoring.command,
+                widget.bot_command,
                 furList,
                 *fur.commands,
                 *fur.bot_commands,

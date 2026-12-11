@@ -4,6 +4,7 @@ import shutil
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -28,6 +29,7 @@ class SystemMonitor:
 
     def __init__(self, client: FearClient) -> None:
         self.client = client
+        self._storage_lock = threading.Lock()
         self._storage_checked_at = 0.0
         self._storage_metrics: tuple[int, int, int] | None = None
 
@@ -46,13 +48,26 @@ class SystemMonitor:
             return self._render_process()
         if view != "overview":
             return self.render_help()
+
+        with ThreadPoolExecutor(
+            max_workers=2,
+            thread_name_prefix="fear-sysmon",
+        ) as pool:
+            cpu_future = pool.submit(self._render_cpu)
+            disk_future = pool.submit(self._render_disk)
+            memory = self._render_memory()
+            process = self._render_process()
+            runtime = self._render_runtime()
+            cpu = cpu_future.result()
+            disk = disk_future.result()
+
         return (
             f" **FearClient System**\n\n"
-            f"{self._render_cpu()}\n\n"
-            f"{self._render_memory()}\n\n"
-            f"{self._render_disk()}\n\n"
-            f"{self._render_process()}\n\n"
-            f"{self._render_runtime()}"
+            f"{cpu}\n\n"
+            f"{memory}\n\n"
+            f"{disk}\n\n"
+            f"{process}\n\n"
+            f"{runtime}"
         )
 
     @staticmethod
@@ -268,17 +283,30 @@ class SystemMonitor:
             return "unknown"
 
     def _storage(self) -> tuple[int, int, int]:
-        now = time.monotonic()
-        if self._storage_metrics is not None and now - self._storage_checked_at < 60:
-            return self._storage_metrics
+        with self._storage_lock:
+            now = time.monotonic()
+            if (
+                self._storage_metrics is not None
+                and now - self._storage_checked_at < 60
+            ):
+                return self._storage_metrics
 
-        manager = self.client.module_manager
-        installed = manager.installed()
-        code_size = _directory_size(manager.storage.modules_dir)
-        dependency_size = _directory_size(manager.storage.dependencies_dir)
-        self._storage_metrics = (code_size, dependency_size, len(installed))
-        self._storage_checked_at = now
-        return self._storage_metrics
+            manager = self.client.module_manager
+            installed = manager.installed()
+            with ThreadPoolExecutor(
+                max_workers=2,
+                thread_name_prefix="fear-storage",
+            ) as pool:
+                code_future = pool.submit(_directory_size, manager.storage.modules_dir)
+                dep_future = pool.submit(
+                    _directory_size, manager.storage.dependencies_dir
+                )
+                code_size = code_future.result()
+                dependency_size = dep_future.result()
+
+            self._storage_metrics = (code_size, dependency_size, len(installed))
+            self._storage_checked_at = time.monotonic()
+            return self._storage_metrics
 
     def _render_modules(self) -> str:
         code_size, dependency_size, installed_count = self._storage()
