@@ -12,8 +12,6 @@ This document tracks planned work for FearClient. Items are ordered by current p
 
 ## 2. Install modules from ZIP archives and direct ZIP URLs
 
-Allow installation of module archives without publishing them to FUR first.
-
 - [x] Accept direct HTTPS ZIP URLs through .finsurl <url> [sha256] while preserving the existing .fins <module_id[@version]> registry flow.
 - [x] Add .finsz, which creates a one-time prompt and accepts a ZIP only as a reply to that exact prompt.
 - [x] Reuse the existing archive validation, manifest validation, locked dependency installation, transactional activation, and rollback pipeline.
@@ -28,20 +26,20 @@ Security boundary: archive validation and network restrictions do not sandbox Py
 
 ## 3. System monitoring
 
-Extend the built-in System module with a diagnostics interface for the host running FearClient.
+- [x] Host metrics: Linux CPU utilization, RAM and swap usage, disk capacity and usage, host uptime, and temperature where exposed; unsupported platform metrics display N/A.
+- [x] FearClient process metrics: CPU time/utilization, RSS, runtime uptime, Python thread count, and open file descriptors/handles where supported.
+- [x] Module storage metrics: active installed FUR module count, stored module code size, and dependency environment size (cached for 60 seconds).
+- [x] Runtime diagnostics: Python and FearClient versions, total/per-module load duration, load timestamp, and the last module-loading error.
+- [x] Network counters: process-level sent/received bytes are not reliably exposed by the current cross-platform runtime; report N/A rather than host-wide counters or misleading estimates.
+- [x] Add focused command views: .sys, .sys cpu, .sys memory, .sys disk, .sys process, and .sys modules.
+- [x] Improve the Telegram report layout with Markdown, restrained icons, inline command hints, and a command reference.
+- [x] Add a process-level FearClient restart command.
 
-- [ ] Host metrics: CPU utilization, RAM and swap usage, disk capacity and usage, uptime, and temperature where the platform exposes it.
-- [ ] FearClient process metrics: CPU and memory usage, process uptime, thread count, and open file descriptors/handles where supported.
-- [ ] Module storage metrics: installed module count, module code size, and dependency environment size.
-- [ ] Runtime diagnostics: Python and FearClient versions, module load duration, and module loading/runtime errors.
-- [ ] Network counters: bytes sent and received by the process, where they can be collected reliably.
-- [ ] Add focused command views, for example .sys, .sys cpu, .sys memory, .sys disk, and .sys modules.
+Host OS reboot integration is not exposed. The current in-process module architecture cannot safely expose a privileged host-control socket: any loaded module would inherit access to it. Revisit only after module execution isolation and a dedicated authenticated host-side agent exist.
 
 Per-module CPU and memory attribution needs separate consideration. A shared Python process does not provide reliable resource accounting for each imported module by default. If per-module execution time is needed, it should be measured through explicit instrumentation of handlers and background tasks rather than presented as exact OS-level CPU usage.
 
 ## 4. Module Database API
-
-Provide modules with a supported way to persist their own data without exposing FearClient's internal storage or another module's data.
 
 - [ ] Design a public database interface in the fearModule SDK.
 - [ ] Give each module an isolated storage namespace.
@@ -54,8 +52,6 @@ The storage backend is intentionally undecided. Per-module SQLite databases and 
 
 ## 5. Module Lifecycle API
 
-Expand the module SDK lifecycle so modules can react to installation and runtime events through documented hooks.
-
 - [ ] Define hooks for installation, startup/load, shutdown/unload, update, and removal.
 - [ ] Specify which hooks run during fresh installation, version changes, failed installation, rollback, and normal client shutdown.
 - [ ] Define whether hooks are synchronous or asynchronous and how timeouts/errors are handled.
@@ -64,7 +60,7 @@ Expand the module SDK lifecycle so modules can react to installation and runtime
 
 ## Urgent Fixes
 
-- [x] **Medium — Unrestricted FUR catalog callbacks.** A FUR secretary callback handler accepted callbacks without checking that the sender was the authenticated owner. In a business context, an untrusted user could trigger catalog actions and bot output. Affected component: modules/system/handlers/fur/list.py. Fix: apply the bot owner filter to secretary and bot callback registration and repeat the owner-ID check inside the handler.
+- [x] **Medium — Unrestricted FUR catalog callbacks.** A FUR secretary callback handler accepted callbacks without checking that the sender was the authenticated owner. Affected component: modules/system/handlers/fur/list.py. Fix: apply the bot owner filter to secretary and bot callback registration and repeat the owner-ID check inside the handler.
 - [ ] **High — No module execution sandbox.** Installed module code and dependency build steps execute with FearClient's OS process permissions and can access its files, network, and session credentials. Affected components: src/loader and src/fur/dependencies.py. Impact: a malicious or compromised package can execute arbitrary code as the FearClient process. Recommended fix: design process/container isolation with restricted filesystem, network, and IPC capabilities; archive validation alone cannot mitigate this risk.
 
 ## Notes
