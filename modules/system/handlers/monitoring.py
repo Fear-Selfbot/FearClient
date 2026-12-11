@@ -8,7 +8,7 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
-from .monitoring import SystemMonitor
+from ..monitoring import SystemMonitor
 
 log = logging.getLogger(__name__)
 _monitor: SystemMonitor | None = None
