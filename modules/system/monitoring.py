@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import ctypes
-from importlib.metadata import PackageNotFoundError, version
 import os
 import shutil
 import sys
 import threading
 import time
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING
 

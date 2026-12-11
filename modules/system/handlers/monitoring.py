@@ -20,7 +20,7 @@ def set_monitor(monitor: SystemMonitor) -> None:
 
 
 async def system_handler(client: Client, message: Message) -> None:
-    user = Module.castUser(client)
+    Module.castUser(client)
     if _monitor is None:
         await message.edit("System monitoring is not initialized.")
         return
