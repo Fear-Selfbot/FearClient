@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import os
+import sys
 import time
 from asyncio.tasks import Task
 
@@ -113,3 +115,15 @@ class FearClient(BaseFearClient):
 
     def restart(self) -> None:
         asyncio.get_running_loop().call_soon(self._create_restart_task)
+
+    def restart_process(self) -> None:
+        """Replace the current process with a fresh FearClient process."""
+        loop = asyncio.get_running_loop()
+        loop.call_later(2.0, self._exec_process_restart)
+
+    @staticmethod
+    def _exec_process_restart() -> None:
+        try:
+            os.execv(sys.executable, [sys.executable, *sys.argv])
+        except OSError:
+            log.exception("Could not restart the FearClient process")
