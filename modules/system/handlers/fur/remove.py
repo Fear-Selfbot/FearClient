@@ -5,10 +5,15 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
+from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
-from .common import get_args, restart_after_bot_message, restart_after_message
-from .list import _owner_filter
+from .common import (
+    get_args,
+    respond,
+    restart_after_bot_message,
+    restart_after_message,
+)
 
 
 async def _remove_handler(
@@ -23,29 +28,34 @@ async def _remove_handler(
     prefix = "/" if is_bot else "."
 
     if len(args) != 1:
-        text = f"Использование: `{prefix}frem <module_id>`"
-        await message.reply_text(text) if is_bot else await message.edit(text)
+        await respond(
+            message,
+            f"Использование: `{prefix}frem <module_id>`",
+            is_bot=is_bot,
+        )
         return
 
     module_id = args[0].lower()
     try:
         await fear_client.module_manager.remove(module_id)
     except ModuleNotInstalledError:
-        text = f"Модуль `{module_id}` не установлен."
-        await message.reply_text(text) if is_bot else await message.edit(text)
+        await respond(message, f"Модуль `{module_id}` не установлен.", is_bot=is_bot)
         return
     except ModuleInstallError as exc:
-        text = f"Не удалось удалить `{module_id}`:\n{exc}"
-        await message.reply_text(text) if is_bot else await message.edit(text)
+        await respond(
+            message,
+            f"Не удалось удалить `{module_id}`:\n{exc}",
+            is_bot=is_bot,
+        )
         return
 
     text = f"Модуль `{module_id}` удалён. Перезапускаю FearClient..."
-    if is_bot:
-        status = await message.reply_text(text)
-        if status:
+    status = await respond(message, text, is_bot=is_bot)
+    if status:
+        if is_bot:
             await restart_after_bot_message(client, status, text)
-    else:
-        await restart_after_message(client, message, text)
+        else:
+            await restart_after_message(client, status, text)
 
 
 async def remove_handler(client: Client, message: Message) -> None:
@@ -59,9 +69,7 @@ async def remove_bot_handler(client: Client, message: Message) -> None:
 command = Command("frem", ".", "Remove an installed module", ClientType.USER)
 command.add_handler(MessageHandler(remove_handler, command.filter & filters.me))
 
-bot_command = Command(
-    "frem", "/", "Remove an installed module", ClientType.BOT
-)
+bot_command = Command("frem", "/", "Remove an installed module", ClientType.BOT)
 bot_command.add_handler(
-    MessageHandler(remove_bot_handler, bot_command.filter & _owner_filter())
+    MessageHandler(remove_bot_handler, bot_command.filter & owner_only_filter())
 )

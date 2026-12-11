@@ -3,9 +3,9 @@ from __future__ import annotations
 import zlib
 
 from fearModule.types import FearBot
-from pyrogram import filters
-from pyrogram.filters import Filter
 from pyrogram.types import Message
+
+from src.client.filters import owner_only_filter
 
 WIDGET_MAX_RAW_BYTES = 32_768
 WIDGET_MAX_COMPRESSED_BYTES = 4_096
@@ -50,14 +50,9 @@ def validate_widget_data(data: str | None) -> str | None:
     return data
 
 
-def owner_widget_filter() -> Filter:
+def owner_widget_filter():
     """Match WidgetQuery / Message updates sent by FearBot's owner."""
-    return filters.create(
-        lambda _, client, update: (
-            getattr(update, "from_user", None) is not None
-            and update.from_user.id == getattr(client, "owner_id", None)
-        )
-    )
+    return owner_only_filter()
 
 
 async def send_owner_widget(

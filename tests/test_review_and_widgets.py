@@ -9,8 +9,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from modules.system.handlers import fur, help, widget
+from modules.system.handlers.fur.common import (
+    ARCHIVE_INSTALL_STAGES,
+    make_progress_reporter,
+    respond,
+)
 from modules.system.monitoring import SystemMonitor
 from modules.system.monitoring.utils import _directory_size
+from src.client.filters import owner_only_filter
 from src.client.utils.waiter import MessageWaiter
 from src.client.widgets import (
     WIDGET_MAX_COMPRESSED_BYTES,
@@ -193,3 +199,36 @@ async def test_fur_list_avoids_duplicate_registry_fetch() -> None:
     await fur.list._show_modules(msg, manager, fetch_registry=False)  # type: ignore[arg-type]
     fetch_mock.assert_not_called()
     msg.edit.assert_awaited_once()
+
+
+async def test_common_helpers_and_lazy_config_import() -> None:
+    import config
+
+    assert config.config is not None
+
+    flt = owner_only_filter()
+    bot = SimpleNamespace(owner_id=55)
+    assert flt(bot, SimpleNamespace(from_user=SimpleNamespace(id=55)))
+    assert not flt(bot, SimpleNamespace(from_user=SimpleNamespace(id=1)))
+
+    msg = SimpleNamespace(
+        edit=AsyncMock(), reply_text=AsyncMock(return_value="replied")
+    )
+    assert await respond(msg, "hi", is_bot=False) is msg  # type: ignore[arg-type]
+    msg.edit.assert_awaited_once_with("hi")
+    assert await respond(msg, "hi", is_bot=True) == "replied"  # type: ignore[arg-type]
+    msg.reply_text.assert_awaited_once_with("hi")
+
+    status = SimpleNamespace(edit=AsyncMock())
+    reporter = make_progress_reporter(
+        status,  # type: ignore[arg-type]
+        "**Install**",
+        ARCHIVE_INSTALL_STAGES,
+    )
+    await reporter(ARCHIVE_INSTALL_STAGES[1])
+    rendered = status.edit.call_args.args[0]
+    assert "✅ Проверка архива и распаковка" in rendered
+    assert "⏳ Установка зависимостей" in rendered
+
+    await reporter("Неизвестный этап")
+    assert "⏳ Неизвестный этап" in status.edit.call_args.args[0]

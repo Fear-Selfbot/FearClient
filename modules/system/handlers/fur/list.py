@@ -16,6 +16,7 @@ from pyrogram.types import (
     Message,
 )
 
+from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError
 
 
@@ -201,11 +202,7 @@ async def list_bot_callback(client: Client, callback: CallbackQuery) -> None:
 
 
 def _owner_filter():
-    return filters.create(
-        lambda _, client, update: (
-            update.from_user is not None and update.from_user.id == client.owner_id
-        )
-    )
+    return owner_only_filter()
 
 
 def command() -> Command:

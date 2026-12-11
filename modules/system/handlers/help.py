@@ -5,14 +5,7 @@ from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
-
-def _owner_filter():
-    return filters.create(
-        lambda _, client, update: (
-            update.from_user is not None
-            and update.from_user.id == getattr(client, "owner_id", None)
-        )
-    )
+from src.client.filters import owner_only_filter
 
 
 async def help_handler(client: Client, message: Message) -> None:
@@ -60,7 +53,7 @@ def botCommand() -> Command:
     _botCommand = Command("help", "/", "Returns all commands", ClientType.BOT)
     _botHandler = MessageHandler(
         help_handler_bot,
-        _botCommand.filter & _owner_filter(),
+        _botCommand.filter & owner_only_filter(),
     )
     _botCommand.add_handler(_botHandler)
     return _botCommand

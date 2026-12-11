@@ -11,7 +11,11 @@ from pyrogram.types import Message
 from src.fur.archive import MAX_ARCHIVE_SIZE
 from src.fur.exceptions import ModuleInstallError
 
-from .common import restart_after_message
+from .common import (
+    ARCHIVE_INSTALL_STAGES,
+    make_progress_reporter,
+    restart_after_message,
+)
 
 log = logging.getLogger(__name__)
 
@@ -20,9 +24,7 @@ _MAX_PENDING_PROMPTS = 32
 
 
 async def upload_prompt_handler(client: Client, message: Message) -> None:
-    prompt = await message.reply_text(
-        "Отправьте ZIP-архив ответом на это сообщение."
-    )
+    prompt = await message.reply_text("Отправьте ZIP-архив ответом на это сообщение.")
     key = (prompt.chat.id, prompt.id)
     _pending_prompts[key] = None
 
@@ -66,19 +68,12 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
     manager = fear_client.module_manager
     status = await message.reply_text("⏳ Получаю архив и проверяю его...")
 
-    stages = [
-        "Проверка архива и распаковка",
-        "Установка зависимостей",
-        "Активация модуля",
-    ]
-
-    async def report_progress(stage: str) -> None:
-        current = stages.index(stage)
-        lines = ["**Установка ZIP-архива**", "", "✅ Архив получен"]
-        for index, name in enumerate(stages):
-            marker = "✅" if index < current else "⏳" if index == current else "▫️"
-            lines.append(f"{marker} {name}")
-        await status.edit("\n".join(lines))
+    report_progress = make_progress_reporter(
+        status,
+        "**Установка ZIP-архива**",
+        ARCHIVE_INSTALL_STAGES,
+        prefix_lines=("✅ Архив получен",),
+    )
 
     try:
         with tempfile.TemporaryDirectory(
@@ -120,9 +115,7 @@ command = Command(
     "Install a module from a replied ZIP archive",
     ClientType.USER,
 )
-command.add_handler(
-    MessageHandler(upload_prompt_handler, command.filter & filters.me)
-)
+command.add_handler(MessageHandler(upload_prompt_handler, command.filter & filters.me))
 command.add_handler(
     MessageHandler(upload_archive_handler, filters.document & filters.me)
 )
