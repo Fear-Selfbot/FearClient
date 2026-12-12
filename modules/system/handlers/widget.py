@@ -90,7 +90,7 @@ def _build_state_payload(
     }
     if include_modules:
         names = [f"• {m.name} ({m.version})" for m in modules]
-        data["modules"] = "\\n".join(names)[:400] if names else "Нет модулей"
+        data["modules"] = "\n".join(names)[:400] if names else "Нет модулей"
     return validate_widget_data(json.dumps(data, ensure_ascii=False)) or "{}"
 
 
