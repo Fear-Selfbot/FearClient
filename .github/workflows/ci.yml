@@ -50,3 +50,15 @@ jobs:
           src/loader/loader.py
           tests/test_runtime_dependencies.py
           tests/test_system_monitoring.py
+
+      - name: Build Docker image
+        run: docker build --tag fearclient:ci .
+
+      - name: Verify Kurigram diagnostics with a read-only root
+        run: |
+          docker volume create fearclient-ci-data
+          docker run --rm --read-only --tmpfs /tmp \
+            --mount type=volume,source=fearclient-ci-data,target=/app/.data \
+            --entrypoint python fearclient:ci \
+            -c "from pathlib import Path; Path('unknown_errors.txt').write_text('smoke-test'); assert Path('/app/.data/unknown_errors.txt').read_text() == 'smoke-test'"
+          docker volume rm fearclient-ci-data

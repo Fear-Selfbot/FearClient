@@ -54,7 +54,7 @@ Compose creates two named volumes:
 
 Both are required. The FUR module files are stored outside `.data` by the current runtime, so persisting only `.data` would leave the installed-module state inconsistent after container recreation.
 
-The application runs as an unprivileged user. The root filesystem is read-only; writable runtime data is limited to the named volumes and `/tmp`.
+The application runs as an unprivileged user. The root filesystem is read-only; writable runtime data is limited to the named volumes and `/tmp`. Kurigram's `unknown_errors.txt` diagnostic file is linked into `.data`, so unknown Telegram RPC errors are recorded in the persistent `fear-data` volume without making the application root writable.
 
 ## Health check and shutdown
 

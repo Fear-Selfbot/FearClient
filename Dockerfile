@@ -42,6 +42,7 @@ COPY . .
 
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin fear \
     && mkdir -p /app/.data /app/modules/fur \
+    && ln -s /app/.data/unknown_errors.txt /app/unknown_errors.txt \
     && chown -R fear:fear /app/.data /app/modules/fur
 
 USER fear

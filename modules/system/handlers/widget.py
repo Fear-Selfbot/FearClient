@@ -133,7 +133,7 @@ async def widget_query_handler(client: Client, query: WidgetQuery) -> None:
 bot_command = Command(
     "widget",
     "/",
-    "Open interactive HTML status widget in bot DM",
+    "Open interactive HTML status widget in bot DM (Currently not working)",
     ClientType.BOT,
 )
 bot_command.add_handler(
