@@ -15,7 +15,11 @@ wheels/
 
 # Data files
 .env
+.env*
+!.env.example
 .data/
+.accounts/
+docker-compose.override.yml
 
 # Test files
 

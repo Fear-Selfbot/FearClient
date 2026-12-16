@@ -26,7 +26,6 @@ def _set_required_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     get_settings.cache_clear()
     monkeypatch.setenv("API_ID", "12345")
     monkeypatch.setenv("API_HASH", "hash")
-    monkeypatch.setenv("PASSWORD", "pw")
     monkeypatch.setenv("PHONE", "+10000000000")
     monkeypatch.setenv("NAME", "fear_test")
     monkeypatch.setenv("MODULES_DIR", str(tmp_path / "modules"))
@@ -67,7 +66,6 @@ async def test_fear_client_setup_start_and_restart_lifecycle(
             api_id=12345,
             api_hash="hash",
             phone="+10000000000",
-            password="",
         )
         assert isinstance(fc.loader, ModuleLoader)
         assert isinstance(fc.module_manager, ModuleManager)
