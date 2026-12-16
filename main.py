@@ -22,7 +22,6 @@ async def main() -> None:
         api_id=config.API_ID,
         api_hash=config.API_HASH,
         phone=config.PHONE,
-        password=config.PASSWORD,
     )
 
     loop = asyncio.get_running_loop()

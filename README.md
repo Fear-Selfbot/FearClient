@@ -41,7 +41,6 @@ Set the required values in `.env`:
 | `API_ID` | Telegram application API ID |
 | `API_HASH` | Telegram application API hash |
 | `PHONE` | Phone number of the Telegram account |
-| `PASSWORD` | Telegram two-step verification password, if configured |
 | `NAME` | Session/client name |
 | `LOG_LEVEL` | Logging level. Defaults to `INFO`. |
 
@@ -62,6 +61,26 @@ uv run main.py
 ```
 
 On the first startup, the user client begins Telegram QR authentication. Follow the prompts in the terminal and complete the login flow. Keep your `.env` file and the generated `.data` directory private: they may contain credentials, session data, and other local state.
+
+## Docker account setup
+
+The base Compose file intentionally defines no FearClient accounts. Create an account locally with:
+
+```bash
+uv run scripts/accounts.py -A personal
+```
+
+Edit `.accounts/personal.env` with that account's Telegram credentials, then start it:
+
+```bash
+uv run scripts/login.py personal
+docker compose up -d --build
+docker compose logs -f FearClient-personal
+```
+
+The login command performs QR authentication in the terminal and saves the session in the account's persistent Docker volume. Run the account-creation script again with a different name to add another account. Account env files and the generated `docker-compose.override.yml` are ignored by Git; see [Docker deployment](docs/DOCKER.md) for details.
+
+Remove an account with `uv run scripts/accounts.py -R personal`. Its named Docker volumes are retained so session and module data are not deleted.
 
 ## Commands
 

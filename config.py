@@ -56,7 +56,6 @@ class Settings(BaseSettings):
 
     API_ID: int
     API_HASH: str
-    PASSWORD: str
     PHONE: str
     NAME: str
 
