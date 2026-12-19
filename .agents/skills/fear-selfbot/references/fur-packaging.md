@@ -29,7 +29,7 @@ Optional fields: `max_fear_version` (non-null semver), `homepage` (URI), `reposi
 
 `FearClient` inspects `pyproject.toml` and `uv.lock` before running `uv sync`:
 
-1. Computes `runtime_packages` from `RUNTIME_PACKAGE_ROOTS = {"fearmodule", "kurigram", "packaging", "sqlalchemy"}` plus all transitive installed distributions.
+1. Computes `runtime_packages` from `RUNTIME_PACKAGE_ROOTS = {"aiosqlite", "fearmodule", "kurigram", "packaging", "sqlalchemy"}` plus all transitive installed distributions.
 2. Checks direct requirements in `[project.dependencies]` that match `runtime_packages` against FearClient's installed version.
 3. Checks **every** `[[package]]` in `uv.lock` whose name is in `runtime_packages` — `locked_version` must equal `runtime_version` exactly.
 4. Runs `uv sync --locked --no-dev --no-install-project` with `--no-install-package <pkg>` for every runtime package.

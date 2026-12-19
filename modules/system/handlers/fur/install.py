@@ -1,9 +1,7 @@
-from fearModule import ClientType, Command, Module
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
+from fearModule import Command, Module
+from pyrogram import Client
 from pyrogram.types import Message
 
-from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError
 
 from .common import (
@@ -65,8 +63,11 @@ async def _install_handler(
         )
     except ModuleInstallError as exc:
         if status_message:
-            await status_message.edit(
-                f"**Не удалось установить {module_id}**\n\n❌ {exc}"
+            await respond(
+                message,
+                f"**Не удалось установить {module_id}**\n\n❌ {exc}",
+                is_bot=is_bot,
+                status_message=status_message,
             )
         return
 
@@ -81,18 +82,17 @@ async def _install_handler(
         await restart_after_message(client, status_message, text)
 
 
+command = Command.user("fins", "Install a module from FUR")
+
+
+@command.on_message(me_only=True)
 async def install_handler(client: Client, message: Message) -> None:
     await _install_handler(client, message, is_bot=False)
 
 
+bot_command = Command.bot("fins", "Install a module from FUR")
+
+
+@bot_command.on_message(owner_only=True)
 async def install_bot_handler(client: Client, message: Message) -> None:
     await _install_handler(client, message, is_bot=True)
-
-
-command = Command("fins", ".", "Install a module from FUR", ClientType.USER)
-command.add_handler(MessageHandler(install_handler, command.filter & filters.me))
-
-bot_command = Command("fins", "/", "Install a module from FUR", ClientType.BOT)
-bot_command.add_handler(
-    MessageHandler(install_bot_handler, bot_command.filter & owner_only_filter())
-)

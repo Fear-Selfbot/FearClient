@@ -1,6 +1,6 @@
 # FearModule SDK Contracts & Runtime Loader
 
-Verified against `FearModule` `v0.4.4` and `FearClient` `main`.
+Verified against `FearModule` `v0.7.1` and the current FearClient runtime.
 
 ## Public Exports (`fearModule/__init__.py`)
 
@@ -71,10 +71,9 @@ command.add_handler(MessageHandler(ping_handler, command.filter & filters.me))
 - `.flist` (`SECRETARY` + `BOT`, owner-filtered): interactive FUR catalog browser.
 - `.fins <id[@version]>`, `.finsz`, `.finsurl <https-url> [sha256]`, `.fupd <id>`, `.frem <id>`: FUR package lifecycle commands.
 
-## Unimplemented Planned Features (Do Not Use)
+## Runtime Lifecycle and Database
 
-Per `PLAN.md` and `AGENT.md`, the following are **roadmap items only** and are not wired in `FearClient`:
-- `Module.database_models` / `Module.db` (per-module SQLite engine injection & migrations)
-- Module permission enforcement system
-- Async `on_load` / `on_unload` or install/update/remove lifecycle hooks
-- OS-level sandboxing for module execution
+- FearClient invokes synchronous `on_load()` during module registration, initializes `Module.database_models` in its per-module SQLite database, then invokes `on_load_async()` before starting clients.
+- On unload, FearClient invokes `on_unload_async()`, drains tasks created with `Module.create_task()`, then invokes synchronous `on_unload()`.
+- `Module.db.session_factory` is available to async hooks and handlers when `database_models` is declared. Schema changes are rejected without a migration; no migration framework is implemented.
+- Module permission enforcement and install/update/remove lifecycle hooks remain planned, and module code still runs in-process without an OS-level sandbox.

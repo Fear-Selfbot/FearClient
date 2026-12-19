@@ -16,17 +16,14 @@ class System(Module):
     def on_load(self) -> None:
         monitoring.set_monitor(SystemMonitor(self.client))
 
-        helpBot = help.botCommand()
-        furList = fur.list.command()
-
         self.add_commands(
             [
                 help.command,
-                helpBot,
+                help.bot_command,
                 reload.command,
                 monitoring.command,
                 widget.bot_command,
-                furList,
+                fur.list.command,
                 *fur.commands,
                 *fur.bot_commands,
             ]

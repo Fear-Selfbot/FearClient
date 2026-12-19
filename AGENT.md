@@ -14,9 +14,10 @@ Read the relevant short guide before changing code:
 - Built-in modules live in `modules/<id>/main.py`. FUR modules use the manifest entrypoint.
 - Use `Module`, `Command`, and `ClientType` from `fearModule`. Register handlers through `self.add_commands()`.
 - In command handlers, use `Module.castUser(client)` or `Module.castBot(client)` when the handler needs the corresponding typed Fear client. These return `FearUser` and `FearBot` respectively. They are typing casts, not runtime validation or authorization checks; enforce ownership and permissions separately through filters and handler-level checks.
-- Keep module load/unload safe. Release handlers, tasks, listeners, and other resources in `on_unload()`.
+- Keep module load/unload safe. Release synchronous resources in `on_unload()` and asynchronous resources in `on_unload_async()`.
+- Declare SQLAlchemy models with `Module.database_models`; FearClient injects `Module.db` before async load hooks. Schema changes require a migration, which is not currently supported.
 - FUR installs must preserve archive validation, SHA-256 verification, isolated dependency environments, transactional activation, and rollback.
-- Do not treat planned roadmap items as implemented APIs. In particular, the Database API, module permissions, and expanded lifecycle hooks are not currently available.
+- Do not treat planned roadmap items as implemented APIs. Module permissions and install/update/remove lifecycle hooks are not currently available.
 
 ## Validation
 

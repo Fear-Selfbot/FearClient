@@ -3,9 +3,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, cast
 
-from fearModule import ClientType, Command, Module
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
+from fearModule import Command, Module
+from pyrogram import Client
 from pyrogram.types import Message
 
 from src.fur.exceptions import ModuleInstallError
@@ -22,7 +21,10 @@ from .common import (
 
 _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 
+command = Command.user("finsurl", "Install a module from a direct ZIP URL")
 
+
+@command.on_message(me_only=True)
 async def install_url_handler(client: Client, message: Message) -> None:
     typed_user = Module.castUser(client)
     manager = cast("ModuleManager", typed_user.fear.module_manager)
@@ -63,12 +65,3 @@ async def install_url_handler(client: Client, message: Message) -> None:
         "Перезапускаю FearClient..."
     )
     await restart_after_message(client, message, text)
-
-
-command = Command(
-    "finsurl",
-    ".",
-    "Install a module from a direct ZIP URL",
-    ClientType.USER,
-)
-command.add_handler(MessageHandler(install_url_handler, command.filter & filters.me))

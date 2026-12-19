@@ -323,6 +323,52 @@ async def test_concurrent_install_is_serialized(manager: ModuleManager) -> None:
     assert len(cast(FakeDownloader, manager.downloader).downloaded) == 1
 
 
+async def test_independent_module_installs_download_concurrently(
+    manager: ModuleManager,
+) -> None:
+    second_id = "video-searcher"
+    manager.registry.registry = Registry(
+        schema_version=1,
+        modules={
+            module_id: ModuleEntry(
+                latest=VERSION_1,
+                versions={
+                    VERSION_1: ModuleVersion(
+                        archive=f"modules/{module_id}/{VERSION_1}.zip",
+                        sha256=SHA256,
+                    )
+                },
+            )
+            for module_id in (MODULE_ID, second_id)
+        },
+    )
+    both_started = asyncio.Event()
+    release_downloads = asyncio.Event()
+
+    class GatedDownloader(FakeDownloader):
+        async def download(self, package: Package, destination: Path) -> Path:
+            self.downloaded.append(package)
+            if len(self.downloaded) == 2:
+                both_started.set()
+            await release_downloads.wait()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(b"fake archive")
+            return destination
+
+    manager.downloader = cast(ModuleDownloader, GatedDownloader())
+    installs = [
+        asyncio.create_task(manager.install(module_id))
+        for module_id in (MODULE_ID, second_id)
+    ]
+    try:
+        await asyncio.wait_for(both_started.wait(), timeout=5)
+    finally:
+        release_downloads.set()
+
+    assert await asyncio.gather(*installs) == [VERSION_1, VERSION_1]
+    assert set(manager.installed()) == {MODULE_ID, second_id}
+
+
 async def test_install_archive_uses_manifest_identity_and_transaction(
     manager: ModuleManager,
     tmp_path: Path,

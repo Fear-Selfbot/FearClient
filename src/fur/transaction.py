@@ -149,7 +149,7 @@ class ModuleTransaction(ModuleTransactionInterface):
                 except asyncio.CancelledError:
                     try:
                         await extraction_task
-                    except (ArchiveError, OSError):
+                    except ArchiveError, OSError:
                         pass
 
                     module_created = module_dir.exists()

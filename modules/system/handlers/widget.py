@@ -4,13 +4,11 @@ import asyncio
 import json
 import time
 
-from fearModule import ClientType, Command, FearBot, Module
+from fearModule import Command, FearBot, Module
 from pyrogram import Client
-from pyrogram.handlers import MessageHandler, WidgetQueryHandler
 from pyrogram.types import Message, WidgetQuery
 
 from src.client.widgets import (
-    owner_widget_filter,
     send_owner_widget,
     validate_widget_data,
 )
@@ -94,6 +92,13 @@ def _build_state_payload(
     return validate_widget_data(json.dumps(data, ensure_ascii=False)) or "{}"
 
 
+bot_command = Command.bot(
+    "widget",
+    "Open interactive HTML status widget in bot DM (Currently not working)",
+)
+
+
+@bot_command.on_message(owner_only=True)
 async def widget_handler(client: Client, message: Message) -> None:
     bot = Module.castBot(client)
     installed = await asyncio.to_thread(bot.fear.module_manager.installed)
@@ -107,6 +112,7 @@ async def widget_handler(client: Client, message: Message) -> None:
     )
 
 
+@bot_command.on_widget(owner_only=True)
 async def widget_query_handler(client: Client, query: WidgetQuery) -> None:
     bot = Module.castBot(client)
     action = (
@@ -128,15 +134,3 @@ async def widget_query_handler(client: Client, query: WidgetQuery) -> None:
             message_id=query.message_id,
             chat_data=payload,
         )
-
-
-bot_command = Command(
-    "widget",
-    "/",
-    "Open interactive HTML status widget in bot DM (Currently not working)",
-    ClientType.BOT,
-)
-bot_command.add_handler(
-    MessageHandler(widget_handler, bot_command.filter & owner_widget_filter())
-)
-bot_command.add_handler(WidgetQueryHandler(widget_query_handler, owner_widget_filter()))

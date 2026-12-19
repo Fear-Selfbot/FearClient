@@ -11,6 +11,7 @@ from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from config import config
+from src.database import ModuleDatabaseManager
 from src.fur.manager import ModuleManager
 from src.loader.loader import ModuleLoader
 
@@ -40,9 +41,11 @@ class FearClient(BaseFearClient):
             modules_dir=config.MODULES_DIR / "fur",
             data_dir=config.DATA_DIR,
         )
+        self.database_manager = ModuleDatabaseManager(config.DATA_DIR)
         self.loader = ModuleLoader(
             modules_path=config.MODULES_DIR,
             module_manager=self.module_manager,
+            database_manager=self.database_manager,
         )
 
     @property
@@ -99,9 +102,39 @@ class FearClient(BaseFearClient):
             *(client.stop(block=True, clear_handlers=True) for client in self.clients)
         )
         await self.loader.run_async_unload_hooks()
+        self.loader.prepare_reload(self)
 
-        self.loader.load_in_client(self)
-        await self.loader.run_async_load_hooks()
+        try:
+            self.loader.load_in_client(self)
+        except Exception:
+            log.exception("Module reload failed; restoring the previous generation")
+            await self.loader.restore_previous_generation()
+            await asyncio.gather(*(client.start() for client in self.clients))
+
+            if self.restart_message:
+                await self.restart_message.edit(
+                    "**FearClient** reload failed; previous modules were restored "
+                    "where possible.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
+                self.restart_message = None
+            return
+
+        try:
+            await self.loader.run_async_load_hooks()
+        except Exception:
+            log.exception(
+                "Replacement module startup failed; previous generation restored"
+            )
+            await asyncio.gather(*(client.start() for client in self.clients))
+            if self.restart_message:
+                await self.restart_message.edit(
+                    "**FearClient** reload failed; previous modules were restored "
+                    "where possible.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
+                self.restart_message = None
+            return
 
         await asyncio.gather(*(client.start() for client in self.clients))
 

@@ -1,11 +1,9 @@
 import asyncio
 
-from fearModule import ClientType, Command, Module
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
+from fearModule import Command, Module
+from pyrogram import Client
 from pyrogram.types import Message
 
-from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
 from .common import (
@@ -96,22 +94,23 @@ async def _update_handler(
         await respond(message, "\n".join(lines), is_bot=is_bot)
 
 
+command = Command.user(
+    "fupd",
+    "Update one module or all installed modules",
+)
+
+
+@command.on_message(me_only=True)
 async def update_handler(client: Client, message: Message) -> None:
     await _update_handler(client, message, is_bot=False)
 
 
+bot_command = Command.bot(
+    "fupd",
+    "Update one module or all installed modules",
+)
+
+
+@bot_command.on_message(owner_only=True)
 async def update_bot_handler(client: Client, message: Message) -> None:
     await _update_handler(client, message, is_bot=True)
-
-
-command = Command(
-    "fupd", ".", "Update one module or all installed modules", ClientType.USER
-)
-command.add_handler(MessageHandler(update_handler, command.filter & filters.me))
-
-bot_command = Command(
-    "fupd", "/", "Update one module or all installed modules", ClientType.BOT
-)
-bot_command.add_handler(
-    MessageHandler(update_bot_handler, bot_command.filter & owner_only_filter())
-)

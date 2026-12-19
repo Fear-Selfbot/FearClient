@@ -204,7 +204,7 @@ def test_system_monitor_storage_is_thread_safe(tmp_path: Path) -> None:
 
 
 def test_help_bot_command_does_not_require_global_user() -> None:
-    bot_cmd = help.botCommand()
+    bot_cmd = help.bot_command
     assert bot_cmd.handlers
 
 
@@ -233,11 +233,11 @@ async def test_common_helpers_and_lazy_config_import() -> None:
     assert await _eval_filter(flt, bot, _ns(from_user=SimpleNamespace(id=55)))
     assert not await _eval_filter(flt, bot, _ns(from_user=SimpleNamespace(id=1)))
 
-    msg = _ns(edit=AsyncMock(), reply_text=AsyncMock(return_value="replied"))
+    msg = _ns(edit=AsyncMock(), reply=AsyncMock(return_value="replied"))
     assert await respond(msg, "hi", is_bot=False) is msg
     msg.edit.assert_awaited_once_with("hi")
     assert await respond(msg, "hi", is_bot=True) == "replied"
-    msg.reply_text.assert_awaited_once_with("hi")
+    msg.reply.assert_awaited_once_with("hi")
 
     status = _ns(edit=AsyncMock())
     reporter = make_progress_reporter(
@@ -417,6 +417,42 @@ async def test_unload_hooks_isolate_exceptions_and_clean_failed_on_load(
     assert task_ref["bg"].cancelled()
 
 
+async def test_async_unload_drains_tasks_even_when_module_overrides_hook(
+    tmp_path: Path,
+) -> None:
+    from src.loader.loader import ModuleLoader
+
+    cleaned = asyncio.Event()
+
+    class CustomUnload(Module):
+        async def on_load_async(self) -> None:
+            pass
+
+        async def on_unload_async(self) -> None:
+            pass
+
+        def on_load(self) -> None:
+            pass
+
+    module = CustomUnload(cast(Any, SimpleNamespace()))
+
+    async def worker() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleaned.set()
+
+    task = module.create_task(worker())
+    await asyncio.sleep(0)
+    loader = ModuleLoader(tmp_path / "modules")
+    loader._loaded_modules = [module]
+
+    await loader.run_async_unload_hooks()
+
+    assert task.cancelled()
+    assert cleaned.is_set()
+
+
 async def test_restart_helpers_handle_bot_edit_and_not_modified() -> None:
     from pyrogram.errors import MessageNotModified
 
@@ -426,7 +462,7 @@ async def test_restart_helpers_handle_bot_edit_and_not_modified() -> None:
     bot_status = _ns(edit=AsyncMock(return_value="edited-bot"))
     await restart_after_bot_message(client, bot_status, "done")
     bot_status.edit.assert_awaited_once_with("done")
-    assert fear.restart_message == "edited-bot"
+    assert fear.restart_message is bot_status
     fear.restart.assert_called_once()
 
     user_status = _ns(edit=AsyncMock(side_effect=MessageNotModified()))

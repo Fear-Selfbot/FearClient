@@ -4,7 +4,6 @@ import asyncio
 import importlib.metadata
 import logging
 import os
-import re
 import shutil
 import sys
 import tomllib
@@ -16,16 +15,15 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
 from .exceptions import DependencyInstallError
+from .validation import is_valid_module_id, is_valid_version
 
 log = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT: Final = 600.0
 OUTPUT_LIMIT: Final = 4000
 RUNTIME_PACKAGE_ROOTS: Final = frozenset(
-    {"fearmodule", "kurigram", "packaging", "sqlalchemy"}
+    {"aiosqlite", "fearmodule", "kurigram", "packaging", "sqlalchemy"}
 )
-
-_VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
 class DependencyManager(DependencyManagerInterface):
@@ -407,23 +405,12 @@ class DependencyManager(DependencyManagerInterface):
 
     @staticmethod
     def _validate_module_id(module_id: str) -> None:
-        if (
-            not module_id
-            or len(module_id) > 64
-            or not module_id.isascii()
-            or any(
-                not (char.islower() or char.isdigit() or char == "-")
-                for char in module_id
-            )
-            or module_id.startswith("-")
-            or module_id.endswith("-")
-            or "--" in module_id
-        ):
+        if not is_valid_module_id(module_id):
             raise DependencyInstallError(f"Invalid module ID: {module_id!r}")
 
     @staticmethod
     def _validate_version(version: str) -> None:
-        if not _VERSION_PATTERN.fullmatch(version):
+        if not is_valid_version(version):
             raise DependencyInstallError(f"Invalid module version: {version!r}")
 
     @staticmethod

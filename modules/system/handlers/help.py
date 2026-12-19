@@ -1,13 +1,15 @@
-from fearModule.command import Command
-from fearModule.module import Module
+from fearModule import Command, Module
 from fearModule.types import ClientType
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
+from pyrogram import Client
 from pyrogram.types import Message
 
-from src.client.filters import owner_only_filter
+from .responses import respond
+
+command = Command.user("help", "Returns all commands")
+bot_command = Command.bot("help", "Returns all commands")
 
 
+@command.on_message(me_only=True)
 async def help_handler(client: Client, message: Message) -> None:
     client = Module.castUser(client)
 
@@ -37,6 +39,7 @@ async def help_handler(client: Client, message: Message) -> None:
     await message.edit("\n\n".join(sections) or "Команды отсутствуют.")
 
 
+@bot_command.on_message(owner_only=True)
 async def help_handler_bot(client: Client, message: Message) -> None:
     client = Module.castBot(client)
 
@@ -46,20 +49,8 @@ async def help_handler_bot(client: Client, message: Message) -> None:
         if (commands := module.get_commands(ClientType.BOT))
     ]
 
-    await message.answer("\n\n".join(sections) or "Команды отсутствуют.")
-
-
-def botCommand() -> Command:
-    _botCommand = Command("help", "/", "Returns all commands", ClientType.BOT)
-    _botHandler = MessageHandler(
-        help_handler_bot,
-        _botCommand.filter & owner_only_filter(),
+    await respond(
+        message,
+        "\n\n".join(sections) or "Команды отсутствуют.",
+        is_bot=True,
     )
-    _botCommand.add_handler(_botHandler)
-    return _botCommand
-
-
-command = Command("help", ".", "Returns all commands", ClientType.USER)
-handler = MessageHandler(help_handler, command.filter & filters.me)
-
-command.add_handler(handler)

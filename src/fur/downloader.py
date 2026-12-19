@@ -150,6 +150,7 @@ class _PublicHTTPSConnection(http.client.HTTPSConnection):
 
         raise OSError(f"Could not resolve download host: {self.host}")
 
+
 class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
     def __init__(
         self,
@@ -357,9 +358,7 @@ class ModuleDownloader(ModuleDownloaderInterface):
                         total_size += len(chunk)
 
                         if total_size > self.max_archive_size:
-                            raise DownloadError(
-                                "Archive exceeds maximum allowed size"
-                            )
+                            raise DownloadError("Archive exceeds maximum allowed size")
 
                         digest.update(chunk)
                         file.write(chunk)

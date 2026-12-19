@@ -164,6 +164,51 @@ async def test_fear_client_setup_start_and_restart_lifecycle(
         get_settings.cache_clear()
 
 
+async def test_scheduled_restart_restarts_clients_after_module_load_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_required_env(monkeypatch, tmp_path)
+    try:
+        events: list[str] = []
+        user = _ns(
+            stop=AsyncMock(), start=AsyncMock(side_effect=lambda: events.append("user"))
+        )
+        bot = _ns(
+            stop=AsyncMock(), start=AsyncMock(side_effect=lambda: events.append("bot"))
+        )
+        loader = _ns(
+            run_async_unload_hooks=AsyncMock(
+                side_effect=lambda: events.append("unload")
+            ),
+            prepare_reload=MagicMock(side_effect=lambda _: events.append("prepare")),
+            load_in_client=MagicMock(side_effect=RuntimeError("replacement failed")),
+            restore_previous_generation=AsyncMock(
+                side_effect=lambda: events.append("restore")
+            ),
+        )
+        fc = FearClient(
+            name="fear_test",
+            api_id=12345,
+            api_hash="hash",
+            phone="+10000000000",
+        )
+        fc._user = user
+        fc._bot = bot
+        fc.loader = loader
+        restart_message = _ns(edit=AsyncMock())
+        fc.restart_message = restart_message
+
+        await fc._scheduled_restart()
+
+        assert events == ["unload", "prepare", "restore", "user", "bot"]
+        loader.load_in_client.assert_called_once_with(fc)
+        restart_message.edit.assert_awaited_once()
+        assert fc.restart_message is None
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_main_shutdown_is_idempotent_and_calls_unload_all_async(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -207,6 +252,43 @@ async def test_main_shutdown_is_idempotent_and_calls_unload_all_async(
         unload_mock.assert_awaited_once_with(fake_client)
         user.stop.assert_awaited_once_with(block=True, clear_handlers=True)
         bot.stop.assert_not_awaited()
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_main_cleans_up_after_startup_error_and_unload_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import main
+
+    _set_required_env(monkeypatch, tmp_path)
+    try:
+        user = SimpleNamespace(is_connected=True, stop=AsyncMock())
+        bot = SimpleNamespace(
+            is_connected=True,
+            stop=AsyncMock(side_effect=RuntimeError("stop failed")),
+        )
+        unload = AsyncMock(side_effect=RuntimeError("unload failed"))
+        fake_client = SimpleNamespace(
+            _user=user,
+            _bot=bot,
+            loader=SimpleNamespace(unload_all_async=unload),
+            start=AsyncMock(side_effect=RuntimeError("startup failed")),
+        )
+        monkeypatch.setattr(main, "FearClient", lambda **_: fake_client)
+        monkeypatch.setattr(
+            asyncio.get_running_loop(),
+            "add_signal_handler",
+            lambda *_: None,
+        )
+
+        with pytest.raises(RuntimeError, match="startup failed"):
+            await main.main()
+
+        unload.assert_awaited_once_with(fake_client)
+        user.stop.assert_awaited_once_with(block=True, clear_handlers=True)
+        bot.stop.assert_awaited_once_with(block=True, clear_handlers=True)
     finally:
         get_settings.cache_clear()
 

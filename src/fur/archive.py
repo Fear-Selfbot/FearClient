@@ -41,9 +41,6 @@ ALLOWED_COMPRESSION = {
     zipfile.ZIP_DEFLATED,
 }
 
-MODULE_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
-SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"
-
 WINDOWS_RESERVED_NAMES = {
     "CON",
     "PRN",

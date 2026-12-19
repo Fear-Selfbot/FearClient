@@ -1,11 +1,9 @@
 from typing import Any, cast
 
-from fearModule import ClientType, Command, Module
-from pyrogram import Client, filters
-from pyrogram.handlers import MessageHandler
+from fearModule import Command, Module
+from pyrogram import Client
 from pyrogram.types import Message
 
-from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError, ModuleNotInstalledError
 
 from .common import (
@@ -57,18 +55,17 @@ async def _remove_handler(
         await restart_after_message(client, message, text)
 
 
+command = Command.user("frem", "Remove an installed module")
+
+
+@command.on_message(me_only=True)
 async def remove_handler(client: Client, message: Message) -> None:
     await _remove_handler(client, message, is_bot=False)
 
 
+bot_command = Command.bot("frem", "Remove an installed module")
+
+
+@bot_command.on_message(owner_only=True)
 async def remove_bot_handler(client: Client, message: Message) -> None:
     await _remove_handler(client, message, is_bot=True)
-
-
-command = Command("frem", ".", "Remove an installed module", ClientType.USER)
-command.add_handler(MessageHandler(remove_handler, command.filter & filters.me))
-
-bot_command = Command("frem", "/", "Remove an installed module", ClientType.BOT)
-bot_command.add_handler(
-    MessageHandler(remove_bot_handler, bot_command.filter & owner_only_filter())
-)

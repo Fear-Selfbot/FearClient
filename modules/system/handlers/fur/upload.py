@@ -6,7 +6,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from fearModule import ClientType, Command, Module
+from fearModule import Command, Module
 from pyrogram import Client, filters
 from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
@@ -29,6 +29,13 @@ _pending_prompts: OrderedDict[tuple[int, int], None] = OrderedDict()
 _MAX_PENDING_PROMPTS = 32
 
 
+command = Command.user(
+    "finsz",
+    "Install a module from a replied ZIP archive",
+)
+
+
+@command.on_message(me_only=True)
 async def upload_prompt_handler(client: Client, message: Message) -> None:
     prompt = await message.reply_text("Отправьте ZIP-архив ответом на это сообщение.")
     if prompt is None or prompt.chat is None or prompt.chat.id is None:
@@ -119,13 +126,7 @@ async def upload_archive_handler(client: Client, message: Message) -> None:
     await restart_after_message(client, status, text)
 
 
-command = Command(
-    "finsz",
-    ".",
-    "Install a module from a replied ZIP archive",
-    ClientType.USER,
-)
-command.add_handler(MessageHandler(upload_prompt_handler, command.filter & filters.me))
+# This reply handler is intentionally not command-filtered; the pending prompt validates it.
 command.add_handler(
     MessageHandler(upload_archive_handler, filters.document & filters.me)
 )

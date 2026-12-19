@@ -3,10 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fearModule import ClientType, Command, Module
-from pyrogram import Client, filters
+from fearModule import Command, Module
+from pyrogram import Client
 from pyrogram.enums import ParseMode
-from pyrogram.handlers import MessageHandler
 from pyrogram.types import Message
 
 from ..monitoring import SystemMonitor
@@ -63,6 +62,10 @@ def _format_report(report: str, view: str) -> str:
     return f"{report}\n\nUse `.sys help` to see all commands."
 
 
+command = Command.user("sys", "Show host and FearClient diagnostics")
+
+
+@command.on_message(me_only=True)
 async def system_handler(client: Client, message: Message) -> None:
     user = Module.castUser(client)
     monitor = _monitor
@@ -100,12 +103,3 @@ async def system_handler(client: Client, message: Message) -> None:
         await message.edit(f"System monitoring failed: {type(exc).__name__}: {exc}")
         return
     await message.edit(report, parse_mode=ParseMode.MARKDOWN)
-
-
-command = Command(
-    "sys",
-    ".",
-    "Show host and FearClient diagnostics",
-    ClientType.USER,
-)
-command.add_handler(MessageHandler(system_handler, command.filter & filters.me))

@@ -33,13 +33,16 @@ async def main() -> None:
         if shutdown_started:
             return
         shutdown_started = True
-        log.info("Stopping Telegram clients after shutdown signal")
-        await client.loader.unload_all_async(client)
+        log.info("Stopping Telegram clients during shutdown")
+        try:
+            await client.loader.unload_all_async(client)
+        except Exception:
+            log.exception("Failed to unload modules during shutdown")
         telegram_clients = (
             getattr(client, "_user", None),
             getattr(client, "_bot", None),
         )
-        await asyncio.gather(
+        stop_results = await asyncio.gather(
             *(
                 telegram_client.stop(block=True, clear_handlers=True)
                 for telegram_client in telegram_clients
@@ -47,6 +50,12 @@ async def main() -> None:
             ),
             return_exceptions=True,
         )
+        for result in stop_results:
+            if isinstance(result, Exception):
+                log.error(
+                    "Failed to stop a Telegram client during shutdown",
+                    exc_info=(type(result), result, result.__traceback__),
+                )
 
     def schedule_shutdown() -> None:
         task = asyncio.create_task(shutdown())
@@ -62,7 +71,11 @@ async def main() -> None:
     try:
         await client.start()
     except asyncio.CancelledError, KeyboardInterrupt:
+        pass
+    finally:
         await shutdown()
+        if shutdown_tasks:
+            await asyncio.gather(*tuple(shutdown_tasks), return_exceptions=True)
 
 
 if __name__ == "__main__":

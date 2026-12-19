@@ -293,17 +293,28 @@ class ModuleImporter:
                     )
 
     @staticmethod
-    async def _run_async_load_hooks(modules: list[Module]) -> None:
+    async def _run_async_load_hooks(
+        modules: list[Module],
+        *,
+        raise_errors: bool = False,
+    ) -> None:
+        errors: list[tuple[Module, Exception]] = []
         for module in modules:
             hook = getattr(module, "on_load_async", None)
             if callable(hook):
                 try:
                     await hook()
-                except Exception:
+                except Exception as exc:
                     log.exception(
                         "Failed async load hook for module %s",
                         type(module).__name__,
                     )
+                    errors.append((module, exc))
+        if raise_errors and errors:
+            module, error = errors[0]
+            raise RuntimeError(
+                f"Async load hook failed for module {type(module).__name__}"
+            ) from error
 
     @staticmethod
     async def _unload_instances_async(modules: list[Module]) -> None:
@@ -317,4 +328,11 @@ class ModuleImporter:
                         "Failed async unload hook for module %s",
                         type(module).__name__,
                     )
+            try:
+                await module.cancel_tasks_async()
+            except Exception:
+                log.exception(
+                    "Failed to drain background tasks for module %s",
+                    type(module).__name__,
+                )
         ModuleImporter._unload_instances(modules)

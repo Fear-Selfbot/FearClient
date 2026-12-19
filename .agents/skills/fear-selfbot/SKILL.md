@@ -12,7 +12,7 @@ Operational guide for AI agents working on [FearClient](https://github.com/Fear-
 | Component | Purpose | Key Files / Entrypoints |
 | --- | --- | --- |
 | `FearClient` | Runtime: loads modules, runs `FearUser` + `FearBot`, manages FUR | `main.py`, `src/client/`, `src/loader/`, `src/fur/` |
-| `fearModule` | Public SDK contracts (`v0.4.4` pinned in `FearClient`) | `Module`, `Command`, `ClientType`, `FearUser`, `FearBot` |
+| `fearModule` | Public SDK contracts (`v0.7.1` pinned in `FearClient`) | `Module`, `Command`, `ClientType`, `FearUser`, `FearBot` |
 | `Fear-Module-Template` | Starter module layout and FUR ZIP builder | `fear-module.json`, `main.py`, `handlers/`, `scripts/build.py` |
 | `Fear-User-Repository` | Public FUR module registry and CI validator | `registry.json`, `schemas/module.schema.json`, `scripts/validate.py` |
 
@@ -23,9 +23,9 @@ Read [docs/architecture.md](../../../docs/architecture.md) and [docs/module-deve
 ## Quick Rules
 
 1. **Python >= 3.14 & `uv`**: always keep `pyproject.toml` and `uv.lock` synchronized (`uv lock`, `uv sync --locked`).
-2. **Respect the SDK boundary**: `fearModule` defines contracts; `FearClient` implements the runtime. Do not duplicate SDK contracts in `FearClient`, and do not document planned `PLAN.md` features (module `Database` API, module permissions, async lifecycle hooks) as implemented.
+2. **Respect the SDK boundary**: `fearModule` defines contracts; `FearClient` implements the runtime. Do not duplicate SDK contracts in `FearClient`, and do not document module permissions or install/update/remove hooks as implemented. FearClient implements `Module.db` and async load/unload hooks.
 3. **Never trust memory for APIs**: inspect `FearModule` (`docs/api.md` / `src/fearModule/`) and `src/fur/` / `src/loader/` before changing module-facing code.
-4. **Release resources on unload**: `on_load()` and `on_unload()` are synchronous. Track module-owned `asyncio.Task`s, sessions, and listeners and cancel/close them in `on_unload()`.
+4. **Release resources on unload**: `on_load()` and `on_unload()` are synchronous; `on_load_async()` and `on_unload_async()` are async. FearClient drains tasks created with `Module.create_task()` during unload. Declare `database_models` to receive `Module.db` after synchronous registration and before async load hooks.
 5. **Security boundary**: FUR archive checks prevent unsafe ZIP extraction, not malicious Python code — modules execute in-process with FearClient's privileges and credentials.
 
 ## Creating a FearClient Module
@@ -77,7 +77,7 @@ FearClient uses **Kurigram** (`pyrogram`). Inspecting `pyrogram/parser/html.py` 
 
 `FearClient` (`src/fur/dependencies.py`) shares runtime packages from the host environment instead of duplicating them per module:
 
-- `RUNTIME_PACKAGE_ROOTS = {"fearmodule", "kurigram", "packaging", "sqlalchemy"}` plus their entire installed dependency chain (including `pydantic`, `uvloop`, etc.).
+- `RUNTIME_PACKAGE_ROOTS = {"aiosqlite", "fearmodule", "kurigram", "packaging", "sqlalchemy"}` plus their entire installed dependency chain (including `pydantic`, `uvloop`, etc.).
 - Every runtime package present in a module's `uv.lock` **must match FearClient's installed version**, or `.fins` / `.finsz` / `.finsurl` fails with `DependencyInstallError`.
 - When `FearClient` updates its `uv.lock`, regenerate module lockfiles with `uv lock --upgrade-package <pkg>` so transitive runtime versions stay aligned.
 - Every FUR archive **must** contain `fear-module.json`, `pyproject.toml`, `uv.lock`, and the `entrypoint` at the ZIP root (`REQUIRED_FILES` in `src/fur/archive.py`).

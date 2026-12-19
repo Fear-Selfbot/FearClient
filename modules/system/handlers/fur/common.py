@@ -3,11 +3,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from fearModule import Module
+from fearModule import Module, safe_edit
 from fearModule.types import ProgressCallback
 from pyrogram import Client
-from pyrogram.errors import MessageNotModified
 from pyrogram.types import Message
+
+from ..responses import respond
+
+__all__ = ["respond"]
 
 ARCHIVE_INSTALL_STAGES: tuple[str, ...] = (
     "Проверка архива и распаковка",
@@ -24,19 +27,6 @@ REGISTRY_INSTALL_STAGES: tuple[str, ...] = (
 def get_args(message: Message) -> list[str]:
     command = message.command or []
     return command[1:]
-
-
-async def respond(
-    message: Message,
-    text: str,
-    *,
-    is_bot: bool,
-) -> Message | None:
-    """Reply in bot mode or edit in-place in user mode."""
-    if is_bot:
-        return await message.reply_text(text)
-    await message.edit(text)
-    return message
 
 
 def make_progress_reporter(
@@ -63,7 +53,7 @@ def make_progress_reporter(
         if current == -1:
             lines.append(f"⏳ {stage}")
 
-        await status_message.edit("\n".join(lines))
+        await safe_edit(status_message, "\n".join(lines))
 
     return report_progress
 
@@ -74,12 +64,7 @@ async def _restart_with_message(
     text: str | None,
 ) -> None:
     if message is not None and text is not None:
-        try:
-            edited = await message.edit(text)
-            if edited is not None:
-                message = edited
-        except MessageNotModified:
-            pass
+        await safe_edit(message, text)
     fear_client.restart_message = message
     fear_client.restart()
 

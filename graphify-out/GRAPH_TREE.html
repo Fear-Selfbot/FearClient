@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>FearClient — graphify tree viewer</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f9f9f9;
+      color: #333;
+    }
+    h1 {
+      margin: 20px 0 0 24px;
+      font-size: 2.2rem;
+      font-weight: bold;
+      color: #1e3a56;
+    }
+    .controls {
+      margin: 20px 0 15px 24px;
+    }
+    button {
+      margin-right: 10px;
+      padding: 8px 18px;
+      background: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.2s ease-in-out;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    button:active {
+      background: #004085;
+    }
+    #tree-container {
+      width: calc(100vw - 48px); /* Adjust for body margin/padding */
+      height: 85vh;
+      overflow: auto;
+      border-radius: 8px;
+      background: #fff;
+      margin-left: 24px;
+      margin-right: 24px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      border: 1px solid #ddd;
+    }
+    svg {
+      background: #fff;
+      border-radius: 8px;
+      display: block; /* Important for D3 */
+    }
+    .node circle {
+      stroke-width: 2.5px;
+    }
+    .node text { /* Base style for the <text> container */
+      font: 13px 'Segoe UI', sans-serif;
+      paint-order: stroke fill; /* Ensures text is readable over lines */
+      stroke: #fff; /* White halo */
+      stroke-width: 3px; /* Halo thickness */
+      stroke-linejoin: round;
+      stroke-opacity: 0.85; /* Halo opacity */
+    }
+    .link {
+      fill: none;
+      stroke-opacity: 0.7;
+      stroke-width: 2px;
+    }
+  </style>
+</head>
+<body>
+  <h1>FearClient — Knowledge Graph</h1>
+  <div class="controls">
+    <button onclick="expandAll()">Expand All</button>
+    <button onclick="collapseAll()">Collapse All</button>
+    <button onclick="resetView()">Reset View</button>
+  </div>
+  <div id="tree-container">
+    <svg id="tree-svg" width="6000" height="8000"></svg>
+  </div>
+
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script>
+    const initialJsonData = {"name":"FearClient","total_count":598,"children":[{"name":".github","total_count":17,"children":[{"name":"workflows","total_count":17,"children":[{"name":"ci.yml","total_count":17,"children":[{"name":"contents","total_count":1,"children":[]},{"name":"enable-cache","total_count":1,"children":[]},{"name":"jobs","total_count":1,"children":[]},{"name":"name","total_count":1,"children":[]},{"name":"name","total_count":1,"children":[]},{"name":"name","total_count":1,"children":[]},{"name":"on","total_count":1,"children":[]},{"name":"permissions","total_count":1,"children":[]},{"name":"pull_request","total_count":1,"children":[]},{"name":"push","total_count":1,"children":[]},{"name":"python-version","total_count":1,"children":[]},{"name":"run","total_count":1,"children":[]},{"name":"runs-on","total_count":1,"children":[]},{"name":"steps","total_count":1,"children":[]},{"name":"tests","total_count":1,"children":[]},{"name":"uses","total_count":1,"children":[]},{"name":"with","total_count":1,"children":[]}]}]}]},{"name":"config.py","total_count":11,"children":[{"name":".__getattr__()","total_count":1,"children":[]},{"name":".HTTP()","total_count":1,"children":[]},{"name":".SOCKS5()","total_count":1,"children":[]},{"name":"_LazySettings","total_count":1,"children":[]},{"name":"Application settings, loaded only when explicitly instantiated.","total_count":1,"children":[]},{"name":"get_settings()","total_count":1,"children":[]},{"name":"Instantiate and cache application settings, ensuring session directory exists.","total_count":1,"children":[]},{"name":"Proxy preserving `from config import config` without import-time I/O.","total_count":1,"children":[]},{"name":"PROXYSettings","total_count":1,"children":[]},{"name":"Settings","total_count":1,"children":[]},{"name":"Validated environment settings, loaded lazily on first access.","total_count":1,"children":[]}]},{"name":"docker-compose.yml","total_count":2,"children":[{"name":"name","total_count":1,"children":[]},{"name":"services","total_count":1,"children":[]}]},{"name":"docker-healthcheck.py","total_count":2,"children":[{"name":"Basic container liveness check for the FearClient PID 1 process.","total_count":1,"children":[]},{"name":"main()","total_count":1,"children":[]}]},{"name":"main.py","total_count":3,"children":[{"name":"main()","total_count":1,"children":[]},{"name":"schedule_shutdown()","total_count":1,"children":[]},{"name":"shutdown()","total_count":1,"children":[]}]},{"name":"modules","total_count":81,"children":[{"name":"__init__.py","total_count":1,"children":[{"name":"Built-in and installed Fear modules.","total_count":1,"children":[]}]},{"name":"system","total_count":80,"children":[{"name":"handlers","total_count":42,"children":[{"name":"fur","total_count":29,"children":[{"name":"common.py","total_count":7,"children":[{"name":"_restart_with_message()","total_count":1,"children":[]},{"name":"Build an async progress callback rendering staged checklist status.","total_count":1,"children":[]},{"name":"get_args()","total_count":1,"children":[]},{"name":"make_progress_reporter()","total_count":1,"children":[]},{"name":"report_progress()","total_count":1,"children":[]},{"name":"restart_after_bot_message()","total_count":1,"children":[]},{"name":"restart_after_message()","total_count":1,"children":[]}]},{"name":"install.py","total_count":3,"children":[{"name":"_install_handler()","total_count":1,"children":[]},{"name":"install_bot_handler()","total_count":1,"children":[]},{"name":"install_handler()","total_count":1,"children":[]}]},{"name":"install_url.py","total_count":1,"children":[{"name":"install_url_handler()","total_count":1,"children":[]}]},{"name":"list.py","total_count":9,"children":[{"name":"_list_callback()","total_count":1,"children":[]},{"name":"_modules_keyboard()","total_count":1,"children":[]},{"name":"_show_modules()","total_count":1,"children":[]},{"name":"_show_versions()","total_count":1,"children":[]},{"name":"_version_key()","total_count":1,"children":[]},{"name":"list_bot_callback()","total_count":1,"children":[]},{"name":"list_bot_handler()","total_count":1,"children":[]},{"name":"list_callback()","total_count":1,"children":[]},{"name":"list_handler()","total_count":1,"children":[]}]},{"name":"remove.py","total_count":3,"children":[{"name":"_remove_handler()","total_count":1,"children":[]},{"name":"remove_bot_handler()","total_count":1,"children":[]},{"name":"remove_handler()","total_count":1,"children":[]}]},{"name":"update.py","total_count":3,"children":[{"name":"_update_handler()","total_count":1,"children":[]},{"name":"update_bot_handler()","total_count":1,"children":[]},{"name":"update_handler()","total_count":1,"children":[]}]},{"name":"upload.py","total_count":2,"children":[{"name":"upload_archive_handler()","total_count":1,"children":[]},{"name":"upload_prompt_handler()","total_count":1,"children":[]}]},{"name":"__init__.py","total_count":1,"children":[]}]},{"name":"help.py","total_count":2,"children":[{"name":"help_handler()","total_count":1,"children":[]},{"name":"help_handler_bot()","total_count":1,"children":[]}]},{"name":"monitoring.py","total_count":3,"children":[{"name":"_format_report()","total_count":1,"children":[]},{"name":"set_monitor()","total_count":1,"children":[]},{"name":"system_handler()","total_count":1,"children":[]}]},{"name":"reload.py","total_count":1,"children":[{"name":"reload_handler()","total_count":1,"children":[]}]},{"name":"responses.py","total_count":2,"children":[{"name":"Edit one status message or create one bot-authored reply.","total_count":1,"children":[]},{"name":"respond()","total_count":1,"children":[]}]},{"name":"widget.py","total_count":4,"children":[{"name":"_build_state_payload()","total_count":1,"children":[]},{"name":"_format_uptime()","total_count":1,"children":[]},{"name":"widget_handler()","total_count":1,"children":[]},{"name":"widget_query_handler()","total_count":1,"children":[]}]},{"name":"__init__.py","total_count":1,"children":[]}]},{"name":"main.py","total_count":4,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".on_load()","total_count":1,"children":[]},{"name":".on_unload()","total_count":1,"children":[]},{"name":"System","total_count":1,"children":[]}]},{"name":"monitoring","total_count":34,"children":[{"name":"__init__.py","total_count":1,"children":[{"name":"System monitoring collectors, formatting helpers, and report facade.","total_count":1,"children":[]}]},{"name":"platform_metrics.py","total_count":10,"children":[{"name":"_cpu_percent()","total_count":1,"children":[]},{"name":"_linux_temperature()","total_count":1,"children":[]},{"name":"_read_cpu_times()","total_count":1,"children":[]},{"name":"_read_meminfo()","total_count":1,"children":[]},{"name":"_windows_cpu_times()","total_count":1,"children":[]},{"name":"_windows_handle_count()","total_count":1,"children":[]},{"name":"_windows_memory()","total_count":1,"children":[]},{"name":"_windows_process_memory()","total_count":1,"children":[]},{"name":"_windows_uptime()","total_count":1,"children":[]},{"name":"as_int()","total_count":1,"children":[]}]},{"name":"report.py","total_count":20,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._client_version()","total_count":1,"children":[]},{"name":"._disk()","total_count":1,"children":[]},{"name":"._host_cpu()","total_count":1,"children":[]},{"name":"._host_uptime()","total_count":1,"children":[]},{"name":"._memory()","total_count":1,"children":[]},{"name":"._process_cpu()","total_count":1,"children":[]},{"name":"._process_memory()","total_count":1,"children":[]},{"name":"._render_cpu()","total_count":1,"children":[]},{"name":"._render_disk()","total_count":1,"children":[]},{"name":"._render_memory()","total_count":1,"children":[]},{"name":"._render_modules()","total_count":1,"children":[]},{"name":"._render_process()","total_count":1,"children":[]},{"name":"._render_runtime()","total_count":1,"children":[]},{"name":"._runtime_uptime()","total_count":1,"children":[]},{"name":"._storage()","total_count":1,"children":[]},{"name":".render()","total_count":1,"children":[]},{"name":".render_help()","total_count":1,"children":[]},{"name":"Collect host, FearClient process, and module storage diagnostics.","total_count":1,"children":[]},{"name":"SystemMonitor","total_count":1,"children":[]}]},{"name":"utils.py","total_count":3,"children":[{"name":"_directory_size()","total_count":1,"children":[]},{"name":"_format_bytes()","total_count":1,"children":[]},{"name":"_format_duration()","total_count":1,"children":[]}]}]}]}]},{"name":"pyproject.toml","total_count":1,"children":[{"name":"fear-selfbot","total_count":1,"children":[]}]},{"name":"scripts","total_count":8,"children":[{"name":"accounts.py","total_count":5,"children":[{"name":"Add a local Docker Compose account without tracking its credentials.","total_count":1,"children":[]},{"name":"add_account()","total_count":1,"children":[]},{"name":"main()","total_count":1,"children":[]},{"name":"remove_account()","total_count":1,"children":[]},{"name":"remove_entry()","total_count":1,"children":[]}]},{"name":"login.py","total_count":3,"children":[{"name":"Authorize an account into its persistent Compose session volume.","total_count":1,"children":[]},{"name":"authorize()","total_count":1,"children":[]},{"name":"main()","total_count":1,"children":[]}]}]},{"name":"src","total_count":297,"children":[{"name":"client","total_count":72,"children":[{"name":"client.py","total_count":11,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._create_restart_task()","total_count":1,"children":[]},{"name":"._exec_process_restart()","total_count":1,"children":[]},{"name":"._scheduled_restart()","total_count":1,"children":[]},{"name":".clients()","total_count":1,"children":[]},{"name":".restart()","total_count":1,"children":[]},{"name":".restart_process()","total_count":1,"children":[]},{"name":".setup()","total_count":1,"children":[]},{"name":".start()","total_count":1,"children":[]},{"name":"FearClient","total_count":1,"children":[]},{"name":"Replace the current process with a fresh FearClient process.","total_count":1,"children":[]}]},{"name":"filters.py","total_count":2,"children":[{"name":"Match updates sent by the companion FearBot's owner_id.","total_count":1,"children":[]},{"name":"owner_only_filter()","total_count":1,"children":[]}]},{"name":"mixins","total_count":9,"children":[{"name":"user.py","total_count":9,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".botname()","total_count":1,"children":[]},{"name":".get_bot_token()","total_count":1,"children":[]},{"name":".message_pool()","total_count":1,"children":[]},{"name":".send_message_wait()","total_count":1,"children":[]},{"name":".send_videonote_wait()","total_count":1,"children":[]},{"name":".send_voice_wait()","total_count":1,"children":[]},{"name":".setup_bot_settings()","total_count":1,"children":[]},{"name":"UserMethods","total_count":1,"children":[]}]}]},{"name":"plugins","total_count":5,"children":[{"name":"bot","total_count":1,"children":[{"name":"startup.py","total_count":1,"children":[{"name":"on_start()","total_count":1,"children":[]}]}]},{"name":"user","total_count":4,"children":[{"name":"startup.py","total_count":1,"children":[{"name":"on_start()","total_count":1,"children":[]}]},{"name":"wait.py","total_count":3,"children":[{"name":"is_from_chat()","total_count":1,"children":[]},{"name":"is_from_user()","total_count":1,"children":[]},{"name":"waiter()","total_count":1,"children":[]}]}]}]},{"name":"types.py","total_count":6,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":"Bot instance for Fear Client","total_count":1,"children":[]},{"name":"FearBot","total_count":1,"children":[]},{"name":"FearUser","total_count":1,"children":[]},{"name":"Self user instance for Fear Client","total_count":1,"children":[]}]},{"name":"utils","total_count":31,"children":[{"name":"botCache.py","total_count":5,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".clear()","total_count":1,"children":[]},{"name":".get()","total_count":1,"children":[]},{"name":".set()","total_count":1,"children":[]},{"name":"BotTokenCache","total_count":1,"children":[]}]},{"name":"botFather.py","total_count":9,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._cleanup()","total_count":1,"children":[]},{"name":"._request()","total_count":1,"children":[]},{"name":"._send()","total_count":1,"children":[]},{"name":".botname()","total_count":1,"children":[]},{"name":".create_bot()","total_count":1,"children":[]},{"name":".get_token()","total_count":1,"children":[]},{"name":".parse_token()","total_count":1,"children":[]},{"name":"BotFather","total_count":1,"children":[]}]},{"name":"botSetup.py","total_count":8,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._retry()","total_count":1,"children":[]},{"name":"._set_about()","total_count":1,"children":[]},{"name":"._set_description()","total_count":1,"children":[]},{"name":"._set_name()","total_count":1,"children":[]},{"name":"._set_photo()","total_count":1,"children":[]},{"name":".setup()","total_count":1,"children":[]},{"name":"BotSetup","total_count":1,"children":[]}]},{"name":"createInstance.py","total_count":2,"children":[{"name":"create_bot()","total_count":1,"children":[]},{"name":"create_user()","total_count":1,"children":[]}]},{"name":"settings.py","total_count":1,"children":[{"name":"get_settings()","total_count":1,"children":[]}]},{"name":"waiter.py","total_count":6,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._send_and_wait()","total_count":1,"children":[]},{"name":".send_message_wait()","total_count":1,"children":[]},{"name":".send_videonote_wait()","total_count":1,"children":[]},{"name":".send_voice_wait()","total_count":1,"children":[]},{"name":"MessageWaiter","total_count":1,"children":[]}]}]},{"name":"widgets.py","total_count":8,"children":[{"name":"Match WidgetQuery / Message updates sent by FearBot's owner.","total_count":1,"children":[]},{"name":"owner_widget_filter()","total_count":1,"children":[]},{"name":"send_owner_widget()","total_count":1,"children":[]},{"name":"Validate and send an HTML widget to FearBot's owner private chat.","total_count":1,"children":[]},{"name":"Validate public_data / chat_data payload size (0..1024 UTF-8 bytes).","total_count":1,"children":[]},{"name":"Validate Telegram HTML widget source against Bot API 10.4 / Layer 234 limits.","total_count":1,"children":[]},{"name":"validate_widget_data()","total_count":1,"children":[]},{"name":"validate_widget_html()","total_count":1,"children":[]}]}]},{"name":"database.py","total_count":14,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":"._enable_foreign_keys()","total_count":1,"children":[]},{"name":"._initialize_schema()","total_count":1,"children":[]},{"name":"._schema_fingerprint()","total_count":1,"children":[]},{"name":".dispose()","total_count":1,"children":[]},{"name":".dispose_all()","total_count":1,"children":[]},{"name":".dispose_except()","total_count":1,"children":[]},{"name":".initialize()","total_count":1,"children":[]},{"name":"_ModuleDatabase","total_count":1,"children":[]},{"name":"A module database could not be initialized safely.","total_count":1,"children":[]},{"name":"ModuleDatabaseError","total_count":1,"children":[]},{"name":"ModuleDatabaseManager","total_count":1,"children":[]},{"name":"Own one persistent SQLite database and engine per module ID.","total_count":1,"children":[]}]},{"name":"fur","total_count":170,"children":[{"name":"archive.py","total_count":15,"children":[{"name":"._extract_entries()","total_count":1,"children":[]},{"name":"._normalize_key()","total_count":1,"children":[]},{"name":"._reject_duplicate_keys()","total_count":1,"children":[]},{"name":"._validate_archive()","total_count":1,"children":[]},{"name":"._validate_archive_file()","total_count":1,"children":[]},{"name":"._validate_entry_hierarchy()","total_count":1,"children":[]},{"name":"._validate_existing_path()","total_count":1,"children":[]},{"name":"._validate_extracted_module()","total_count":1,"children":[]},{"name":"._validate_file_type()","total_count":1,"children":[]},{"name":"._validate_path()","total_count":1,"children":[]},{"name":".extract()","total_count":1,"children":[]},{"name":".inspect()","total_count":1,"children":[]},{"name":"ModuleArchive","total_count":1,"children":[]},{"name":"Validate and safely extract FUR module archives.","total_count":1,"children":[]},{"name":"Validate archive structure and read its identity from the manifest.","total_count":1,"children":[]}]},{"name":"dependencies.py","total_count":19,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._build_uv_command()","total_count":1,"children":[]},{"name":"._run_uv()","total_count":1,"children":[]},{"name":"._runtime_packages()","total_count":1,"children":[]},{"name":"._validate_module_directory()","total_count":1,"children":[]},{"name":"._validate_module_id()","total_count":1,"children":[]},{"name":"._validate_runtime_requirements()","total_count":1,"children":[]},{"name":"._validate_version()","total_count":1,"children":[]},{"name":".get_environment_path()","total_count":1,"children":[]},{"name":".get_python_path()","total_count":1,"children":[]},{"name":".install()","total_count":1,"children":[]},{"name":".is_installed()","total_count":1,"children":[]},{"name":".remove()","total_count":1,"children":[]},{"name":"DependencyManager","total_count":1,"children":[]},{"name":"Install module-specific dependencies into a version-specific env.","total_count":1,"children":[]},{"name":"Manage isolated environments for individual module versions.","total_count":1,"children":[]},{"name":"Reject module requirements that cannot use the runtime packages.","total_count":1,"children":[]},{"name":"Remove a specific module version environment.","total_count":1,"children":[]},{"name":"Return runtime-provided distributions and their installed versions. Include\u2026","total_count":1,"children":[]}]},{"name":"downloader.py","total_count":19,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":"._download()","total_count":1,"children":[]},{"name":"._download_url()","total_count":1,"children":[]},{"name":"._validate_archive_path()","total_count":1,"children":[]},{"name":".connect()","total_count":1,"children":[]},{"name":".download()","total_count":1,"children":[]},{"name":".download_url()","total_count":1,"children":[]},{"name":".https_open()","total_count":1,"children":[]},{"name":".redirect_request()","total_count":1,"children":[]},{"name":"_PublicHTTPSConnection","total_count":1,"children":[]},{"name":"_PublicHTTPSHandler","total_count":1,"children":[]},{"name":"_SafeRedirectHandler","total_count":1,"children":[]},{"name":"_validate_public_https_url()","total_count":1,"children":[]},{"name":"Connect only to a public address resolved for the requested hostname.","total_count":1,"children":[]},{"name":"Download a public HTTPS ZIP URL with size and optional hash checks.","total_count":1,"children":[]},{"name":"ModuleDownloader","total_count":1,"children":[]},{"name":"Reject non-HTTPS URLs and hosts resolving to non-public IP addresses.","total_count":1,"children":[]}]},{"name":"exceptions.py","total_count":18,"children":[{"name":"ArchiveError","total_count":1,"children":[]},{"name":"Base exception for expected FUR module manager errors.","total_count":1,"children":[]},{"name":"DependencyInstallError","total_count":1,"children":[]},{"name":"DownloadError","total_count":1,"children":[]},{"name":"Failed to download a package.","total_count":1,"children":[]},{"name":"Failed to install module dependencies.","total_count":1,"children":[]},{"name":"Module does not exist in the registry.","total_count":1,"children":[]},{"name":"Module is already installed.","total_count":1,"children":[]},{"name":"Module is not installed.","total_count":1,"children":[]},{"name":"Module transaction failed or is already in progress.","total_count":1,"children":[]},{"name":"ModuleAlreadyInstalledError","total_count":1,"children":[]},{"name":"ModuleInstallError","total_count":1,"children":[]},{"name":"ModuleNotFoundError","total_count":1,"children":[]},{"name":"ModuleNotInstalledError","total_count":1,"children":[]},{"name":"ModuleTransactionError","total_count":1,"children":[]},{"name":"Package archive is invalid or unsafe.","total_count":1,"children":[]},{"name":"Registry is unavailable or contains invalid data.","total_count":1,"children":[]},{"name":"RegistryError","total_count":1,"children":[]}]},{"name":"manager.py","total_count":35,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._ensure_registry()","total_count":1,"children":[]},{"name":"._install_dependencies()","total_count":1,"children":[]},{"name":"._install_downloaded_package()","total_count":1,"children":[]},{"name":"._module_lock()","total_count":1,"children":[]},{"name":"._prepare_package_version()","total_count":1,"children":[]},{"name":"._report_progress()","total_count":1,"children":[]},{"name":"._update_downloaded_package()","total_count":1,"children":[]},{"name":".get_installed_version()","total_count":1,"children":[]},{"name":".get_package()","total_count":1,"children":[]},{"name":".install()","total_count":1,"children":[]},{"name":".install_archive()","total_count":1,"children":[]},{"name":".install_url()","total_count":1,"children":[]},{"name":".installed()","total_count":1,"children":[]},{"name":".is_installed()","total_count":1,"children":[]},{"name":".list_packages()","total_count":1,"children":[]},{"name":".refresh()","total_count":1,"children":[]},{"name":".remove()","total_count":1,"children":[]},{"name":".update()","total_count":1,"children":[]},{"name":"Check whether a module is installed.","total_count":1,"children":[]},{"name":"Download and install a direct ZIP URL using the normal FUR transaction.","total_count":1,"children":[]},{"name":"Fetch the latest FUR registry.","total_count":1,"children":[]},{"name":"Install a local ZIP archive after validating its manifest and contents.","total_count":1,"children":[]},{"name":"Install a module version or switch an installed module to another version.","total_count":1,"children":[]},{"name":"Install a validated package archive using the shared transaction.","total_count":1,"children":[]},{"name":"Install dependencies into the transaction's target environment.","total_count":1,"children":[]},{"name":"Manage FUR modules and their installation lifecycle.","total_count":1,"children":[]},{"name":"ModuleManager","total_count":1,"children":[]},{"name":"Remove an installed module and all its versions.","total_count":1,"children":[]},{"name":"Remove stale artifacts for an inactive version before reinstalling it.","total_count":1,"children":[]},{"name":"Return a specific package version or the latest one.","total_count":1,"children":[]},{"name":"Return all available package versions.","total_count":1,"children":[]},{"name":"Return installed modules and their active versions.","total_count":1,"children":[]},{"name":"Return the active version of a module.","total_count":1,"children":[]},{"name":"Update an installed module to the latest version.","total_count":1,"children":[]}]},{"name":"models.py","total_count":2,"children":[{"name":"ChangeOperation","total_count":1,"children":[]},{"name":"PendingChange","total_count":1,"children":[]}]},{"name":"registry.py","total_count":9,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._download()","total_count":1,"children":[]},{"name":"._require_registry()","total_count":1,"children":[]},{"name":".fetch()","total_count":1,"children":[]},{"name":".get_latest_version()","total_count":1,"children":[]},{"name":".get_module()","total_count":1,"children":[]},{"name":".get_versions()","total_count":1,"children":[]},{"name":".list_modules()","total_count":1,"children":[]},{"name":"RegistryClient","total_count":1,"children":[]}]},{"name":"storage.py","total_count":38,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._empty_state()","total_count":1,"children":[]},{"name":"._ensure_existing_directory()","total_count":1,"children":[]},{"name":"._ensure_regular_directory()","total_count":1,"children":[]},{"name":"._read_state()","total_count":1,"children":[]},{"name":"._reject_duplicate_keys()","total_count":1,"children":[]},{"name":"._remove_directory()","total_count":1,"children":[]},{"name":"._remove_empty_parent()","total_count":1,"children":[]},{"name":"._validate_module_id()","total_count":1,"children":[]},{"name":"._validate_version()","total_count":1,"children":[]},{"name":"._write_state()","total_count":1,"children":[]},{"name":".activate()","total_count":1,"children":[]},{"name":".deactivate()","total_count":1,"children":[]},{"name":".get_dependency_dir()","total_count":1,"children":[]},{"name":".get_dependency_root()","total_count":1,"children":[]},{"name":".get_installed_version()","total_count":1,"children":[]},{"name":".get_module_dir()","total_count":1,"children":[]},{"name":".installed()","total_count":1,"children":[]},{"name":".is_installed()","total_count":1,"children":[]},{"name":".list_versions()","total_count":1,"children":[]},{"name":".read_manifest()","total_count":1,"children":[]},{"name":".remove_module()","total_count":1,"children":[]},{"name":".remove_module_version()","total_count":1,"children":[]},{"name":"Atomically replace the installation state file.","total_count":1,"children":[]},{"name":"Check whether a module has an active installation.","total_count":1,"children":[]},{"name":"Make an already extracted module version active.","total_count":1,"children":[]},{"name":"Manage installed module files, environments and installation state.","total_count":1,"children":[]},{"name":"ModuleStorage","total_count":1,"children":[]},{"name":"Read and validate a module manifest.","total_count":1,"children":[]},{"name":"Remove a module from the active installation state.","total_count":1,"children":[]},{"name":"Remove all versions and deactivate a module.","total_count":1,"children":[]},{"name":"Remove an inactive module version and its environment.","total_count":1,"children":[]},{"name":"Return all locally stored versions of a module.","total_count":1,"children":[]},{"name":"Return installed modules and their active versions.","total_count":1,"children":[]},{"name":"Return the active version of a module, if installed.","total_count":1,"children":[]},{"name":"Return the directory containing a specific module version.","total_count":1,"children":[]},{"name":"Return the directory containing all environments for a module.","total_count":1,"children":[]},{"name":"Return the virtual environment directory for a module version.","total_count":1,"children":[]}]},{"name":"transaction.py","total_count":12,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._apply()","total_count":1,"children":[]},{"name":"._remove_directory()","total_count":1,"children":[]},{"name":"._report_progress()","total_count":1,"children":[]},{"name":"._rollback()","total_count":1,"children":[]},{"name":".install()","total_count":1,"children":[]},{"name":".update()","total_count":1,"children":[]},{"name":"Apply module installations and updates with rollback support.","total_count":1,"children":[]},{"name":"Install a module that is not currently installed.","total_count":1,"children":[]},{"name":"Install a new version while preserving the previous version.","total_count":1,"children":[]},{"name":"ModuleTransaction","total_count":1,"children":[]},{"name":"Remove artifacts created by a failed transaction.","total_count":1,"children":[]}]},{"name":"validation.py","total_count":2,"children":[{"name":"is_valid_module_id()","total_count":1,"children":[]},{"name":"is_valid_version()","total_count":1,"children":[]}]},{"name":"__init__.py","total_count":1,"children":[]}]},{"name":"loader","total_count":40,"children":[{"name":"__init__.py","total_count":1,"children":[{"name":"Module loading orchestration and supporting components.","total_count":1,"children":[]}]},{"name":"handlers.py","total_count":6,"children":[{"name":"._add_module_handlers()","total_count":1,"children":[]},{"name":"._handlers_for()","total_count":1,"children":[]},{"name":"._module_entries()","total_count":1,"children":[]},{"name":"._remove_module_handlers()","total_count":1,"children":[]},{"name":"ModuleHandlerRegistry","total_count":1,"children":[]},{"name":"Register and remove handlers owned by a collection of modules.","total_count":1,"children":[]}]},{"name":"imports.py","total_count":15,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._add_legacy_dependency_paths()","total_count":1,"children":[]},{"name":"._import_fur_module()","total_count":1,"children":[]},{"name":"._instantiate_modules()","total_count":1,"children":[]},{"name":"._is_relative_to()","total_count":1,"children":[]},{"name":"._load_module_settings()","total_count":1,"children":[]},{"name":"._prepare_dependency_paths()","total_count":1,"children":[]},{"name":"._purge_imports()","total_count":1,"children":[]},{"name":"._purge_local_module_imports()","total_count":1,"children":[]},{"name":"._run_async_load_hooks()","total_count":1,"children":[]},{"name":"._unload_instances()","total_count":1,"children":[]},{"name":"._unload_instances_async()","total_count":1,"children":[]},{"name":"Expose active module environments to the shared Python runtime.","total_count":1,"children":[]},{"name":"ModuleImporter","total_count":1,"children":[]},{"name":"Own Python import paths, module imports, and module instance lifecycle.","total_count":1,"children":[]}]},{"name":"loader.py","total_count":18,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":"._import_fur_module()","total_count":1,"children":[]},{"name":"._load_modules()","total_count":1,"children":[]},{"name":"._prepare_dependency_paths()","total_count":1,"children":[]},{"name":".load()","total_count":1,"children":[]},{"name":".load_in_client()","total_count":1,"children":[]},{"name":".prepare_reload()","total_count":1,"children":[]},{"name":".restore_previous_generation()","total_count":1,"children":[]},{"name":".run_async_load_hooks()","total_count":1,"children":[]},{"name":".run_async_unload_hooks()","total_count":1,"children":[]},{"name":".unload_all_async()","total_count":1,"children":[]},{"name":"Load all module sources and return their instances.","total_count":1,"children":[]},{"name":"Load built-in and FUR modules into one FearClient runtime.","total_count":1,"children":[]},{"name":"ModuleLoader","total_count":1,"children":[]},{"name":"Remove registered handlers and unload all loaded modules safely.","total_count":1,"children":[]},{"name":"Retire the current generation before importing replacement modules.","total_count":1,"children":[]},{"name":"Run optional async shutdown hooks before replacing loaded modules.","total_count":1,"children":[]},{"name":"Run optional async startup hooks for currently loaded modules.","total_count":1,"children":[]}]}]},{"name":"__init__.py","total_count":1,"children":[]}]},{"name":"tests","total_count":176,"children":[{"name":"test_bot_utils_and_platform_full.py","total_count":10,"children":[{"name":"_ns()","total_count":1,"children":[]},{"name":"exercise()","total_count":1,"children":[]},{"name":"fake_client_init()","total_count":1,"children":[]},{"name":"fake_glob()","total_count":1,"children":[]},{"name":"fake_read_text()","total_count":1,"children":[]},{"name":"test_bot_token_cache_lifecycle()","total_count":1,"children":[]},{"name":"test_botfather_token_discovery_and_creation()","total_count":1,"children":[]},{"name":"test_botsetup_runs_steps_and_handles_floodwait()","total_count":1,"children":[]},{"name":"test_client_settings_and_types_and_user_mixins()","total_count":1,"children":[]},{"name":"test_platform_metrics_and_linux_monitor_paths()","total_count":1,"children":[]}]},{"name":"test_database.py","total_count":19,"children":[{"name":".on_load()","total_count":1,"children":[]},{"name":".on_load()","total_count":1,"children":[]},{"name":".on_load()","total_count":1,"children":[]},{"name":".on_load()","total_count":1,"children":[]},{"name":".on_load_async()","total_count":1,"children":[]},{"name":".on_load_async()","total_count":1,"children":[]},{"name":"FailingGeneration","total_count":1,"children":[]},{"name":"FirstBase","total_count":1,"children":[]},{"name":"FirstModule","total_count":1,"children":[]},{"name":"FirstRecord","total_count":1,"children":[]},{"name":"PreviousGeneration","total_count":1,"children":[]},{"name":"save()","total_count":1,"children":[]},{"name":"SecondBase","total_count":1,"children":[]},{"name":"SecondModule","total_count":1,"children":[]},{"name":"SecondRecord","total_count":1,"children":[]},{"name":"test_async_load_failure_best_effort_restores_previous_generation()","total_count":1,"children":[]},{"name":"test_database_init_failure_best_effort_restores_previous_generation()","total_count":1,"children":[]},{"name":"test_module_database_rejects_schema_changes_without_migration()","total_count":1,"children":[]},{"name":"test_module_databases_are_isolated_and_persist()","total_count":1,"children":[]}]},{"name":"test_fur_archive.py","total_count":4,"children":[{"name":"_write_module_archive()","total_count":1,"children":[]},{"name":"test_inspect_rejects_invalid_manifest()","total_count":1,"children":[]},{"name":"test_inspect_rejects_unsafe_archive_paths()","total_count":1,"children":[]},{"name":"test_inspect_returns_manifest_identity_and_archive_hash()","total_count":1,"children":[]}]},{"name":"test_fur_downloader.py","total_count":6,"children":[{"name":"test_accepts_public_dns_result()","total_count":1,"children":[]},{"name":"test_connection_rejects_private_dns_at_connect_time()","total_count":1,"children":[]},{"name":"test_rejects_non_https_download_url()","total_count":1,"children":[]},{"name":"test_rejects_nonstandard_port()","total_count":1,"children":[]},{"name":"test_rejects_private_dns_result()","total_count":1,"children":[]},{"name":"test_rejects_private_ip_literal()","total_count":1,"children":[]}]},{"name":"test_fur_internals_full.py","total_count":19,"children":[{"name":"__enter__()","total_count":1,"children":[]},{"name":"__enter__()","total_count":1,"children":[]},{"name":"__exit__()","total_count":1,"children":[]},{"name":"__exit__()","total_count":1,"children":[]},{"name":"_build_zip()","total_count":1,"children":[]},{"name":"_make_manifest()","total_count":1,"children":[]},{"name":"_make_response()","total_count":1,"children":[]},{"name":"_ns()","total_count":1,"children":[]},{"name":"fail_urlopen()","total_count":1,"children":[]},{"name":"fake_run_uv()","total_count":1,"children":[]},{"name":"fake_urlopen()","total_count":1,"children":[]},{"name":"geturl()","total_count":1,"children":[]},{"name":"read()","total_count":1,"children":[]},{"name":"read()","total_count":1,"children":[]},{"name":"test_dependency_manager_paths_uv_and_remove()","total_count":1,"children":[]},{"name":"test_downloader_validation_download_and_download_url()","total_count":1,"children":[]},{"name":"test_module_archive_extract_and_validation_edges()","total_count":1,"children":[]},{"name":"test_module_loader_fur_modules_and_error_recovery()","total_count":1,"children":[]},{"name":"test_registry_client_fetch_and_queries()","total_count":1,"children":[]}]},{"name":"test_fur_manager.py","total_count":31,"children":[{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":".__init__()","total_count":1,"children":[]},{"name":".download()","total_count":1,"children":[]},{"name":".download_url()","total_count":1,"children":[]},{"name":".extract()","total_count":1,"children":[]},{"name":".get_environment_path()","total_count":1,"children":[]},{"name":".inspect()","total_count":1,"children":[]},{"name":".install()","total_count":1,"children":[]},{"name":"download()","total_count":1,"children":[]},{"name":"FakeArchive","total_count":1,"children":[]},{"name":"FakeDependencies","total_count":1,"children":[]},{"name":"FakeDownloader","total_count":1,"children":[]},{"name":"make_registry()","total_count":1,"children":[]},{"name":"manager()","total_count":1,"children":[]},{"name":"test_concurrent_install_is_serialized()","total_count":1,"children":[]},{"name":"test_failed_download_does_not_change_storage()","total_count":1,"children":[]},{"name":"test_failed_update_rolls_back_only_new_version()","total_count":1,"children":[]},{"name":"test_independent_module_installs_download_concurrently()","total_count":1,"children":[]},{"name":"test_install_archive_switches_existing_module_version()","total_count":1,"children":[]},{"name":"test_install_archive_uses_manifest_identity_and_transaction()","total_count":1,"children":[]},{"name":"test_install_creates_module_environment_and_state()","total_count":1,"children":[]},{"name":"test_install_rejects_duplicate_module()","total_count":1,"children":[]},{"name":"test_install_rejects_unknown_module()","total_count":1,"children":[]},{"name":"test_install_url_downloads_then_uses_archive_transaction()","total_count":1,"children":[]},{"name":"test_registry_package_lookup()","total_count":1,"children":[]},{"name":"test_remove_deletes_module_environments_and_state()","total_count":1,"children":[]},{"name":"test_remove_rejects_uninstalled_module()","total_count":1,"children":[]},{"name":"test_update_current_version_is_noop()","total_count":1,"children":[]},{"name":"test_update_keeps_previous_version_and_activates_new_one()","total_count":1,"children":[]},{"name":"test_update_rejects_uninstalled_module()","total_count":1,"children":[]}]},{"name":"test_fur_validation.py","total_count":1,"children":[{"name":"test_fur_identifier_validation_is_shared_and_bounded()","total_count":1,"children":[]}]},{"name":"test_loader_and_monitoring_full.py","total_count":12,"children":[{"name":"_ns()","total_count":1,"children":[]},{"name":"on_load()","total_count":1,"children":[]},{"name":"on_load_async()","total_count":1,"children":[]},{"name":"on_unload()","total_count":1,"children":[]},{"name":"on_unload_async()","total_count":1,"children":[]},{"name":"resolve_vn()","total_count":1,"children":[]},{"name":"test_create_user_and_create_bot()","total_count":1,"children":[]},{"name":"test_handler_registry_rollback_and_removal()","total_count":1,"children":[]},{"name":"test_message_waiter_videonote_duplicate_and_delete_error()","total_count":1,"children":[]},{"name":"test_module_importer_settings_purge_and_async_error_isolation()","total_count":1,"children":[]},{"name":"test_module_loader_load_and_unload_flows()","total_count":1,"children":[]},{"name":"test_monitoring_report_views_and_formatters()","total_count":1,"children":[]}]},{"name":"test_review_and_widgets.py","total_count":29,"children":[{"name":"_eval_filter()","total_count":1,"children":[]},{"name":"_ns()","total_count":1,"children":[]},{"name":"cancel_tasks()","total_count":1,"children":[]},{"name":"installed()","total_count":1,"children":[]},{"name":"on_load()","total_count":1,"children":[]},{"name":"on_load()","total_count":1,"children":[]},{"name":"on_load()","total_count":1,"children":[]},{"name":"on_load_async()","total_count":1,"children":[]},{"name":"on_load_async()","total_count":1,"children":[]},{"name":"on_unload()","total_count":1,"children":[]},{"name":"on_unload()","total_count":1,"children":[]},{"name":"on_unload_async()","total_count":1,"children":[]},{"name":"on_unload_async()","total_count":1,"children":[]},{"name":"on_unload_async()","total_count":1,"children":[]},{"name":"resolve_soon()","total_count":1,"children":[]},{"name":"sleeper()","total_count":1,"children":[]},{"name":"test_async_unload_drains_tasks_even_when_module_overrides_hook()","total_count":1,"children":[]},{"name":"test_common_helpers_and_lazy_config_import()","total_count":1,"children":[]},{"name":"test_fur_list_avoids_duplicate_registry_fetch()","total_count":1,"children":[]},{"name":"test_handler_groups_module_settings_and_async_lifecycle()","total_count":1,"children":[]},{"name":"test_help_bot_command_does_not_require_global_user()","total_count":1,"children":[]},{"name":"test_message_waiter_sends_waits_and_cleans_up()","total_count":1,"children":[]},{"name":"test_panel_html_fits_telegram_widget_limits()","total_count":1,"children":[]},{"name":"test_restart_helpers_handle_bot_edit_and_not_modified()","total_count":1,"children":[]},{"name":"test_send_owner_widget_and_handlers()","total_count":1,"children":[]},{"name":"test_system_monitor_storage_is_thread_safe()","total_count":1,"children":[]},{"name":"test_unload_hooks_isolate_exceptions_and_clean_failed_on_load()","total_count":1,"children":[]},{"name":"test_widget_validation_rejects_invalid_inputs()","total_count":1,"children":[]},{"name":"worker()","total_count":1,"children":[]}]},{"name":"test_runtime_dependencies.py","total_count":11,"children":[{"name":"make_module()","total_count":1,"children":[]},{"name":"test_loader_keeps_runtime_site_packages_ahead_of_module_environments()","total_count":1,"children":[]},{"name":"test_module_source_root_cannot_shadow_runtime_package()","total_count":1,"children":[]},{"name":"test_runtime_requirements_accept_compatible_versions()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_different_locked_kurigram_version()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_different_locked_sdk_version()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_incompatible_versions()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_locked_missing_sqlalchemy()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_missing_runtime_package()","total_count":1,"children":[]},{"name":"test_runtime_requirements_reject_transitive_lock_version_mismatch()","total_count":1,"children":[]},{"name":"test_uv_install_plan_skips_runtime_provided_distributions()","total_count":1,"children":[]}]},{"name":"test_system_command_formatting.py","total_count":2,"children":[{"name":"test_help_explains_restart_boundary()","total_count":1,"children":[]},{"name":"test_overview_formats_sections_and_lists_commands()","total_count":1,"children":[]}]},{"name":"test_system_handlers_full.py","total_count":7,"children":[{"name":"_ns()","total_count":1,"children":[]},{"name":"test_fur_install_install_url_remove_and_update_handlers()","total_count":1,"children":[]},{"name":"test_fur_upload_and_list_handlers()","total_count":1,"children":[]},{"name":"test_help_and_reload_handlers()","total_count":1,"children":[]},{"name":"test_monitoring_handler_all_branches()","total_count":1,"children":[]},{"name":"test_system_module_on_load_and_on_unload()","total_count":1,"children":[]},{"name":"test_widget_helper_edges()","total_count":1,"children":[]}]},{"name":"test_system_monitoring.py","total_count":11,"children":[{"name":"__init__()","total_count":1,"children":[]},{"name":"is_dir()","total_count":1,"children":[]},{"name":"is_file()","total_count":1,"children":[]},{"name":"is_symlink()","total_count":1,"children":[]},{"name":"stat()","total_count":1,"children":[]},{"name":"test_cpu_percent_uses_total_and_idle_deltas()","total_count":1,"children":[]},{"name":"test_directory_size_ignores_symlinks()","total_count":1,"children":[]},{"name":"test_format_bytes_handles_unavailable_and_large_values()","total_count":1,"children":[]},{"name":"test_format_duration_uses_compact_units()","total_count":1,"children":[]},{"name":"test_loader_import_path_containment()","total_count":1,"children":[]},{"name":"test_read_meminfo_converts_kib_to_bytes()","total_count":1,"children":[]}]},{"name":"test_typing_and_client.py","total_count":14,"children":[{"name":"__aenter__()","total_count":1,"children":[]},{"name":"__aexit__()","total_count":1,"children":[]},{"name":"__init__()","total_count":1,"children":[]},{"name":"_ns()","total_count":1,"children":[]},{"name":"_set_required_env()","total_count":1,"children":[]},{"name":"capture_signal_handler()","total_count":1,"children":[]},{"name":"fake_execv()","total_count":1,"children":[]},{"name":"Prevent regressions where base SDK annotations hide runtime methods in ty.","total_count":1,"children":[]},{"name":"test_config_settings_and_proxy_variants()","total_count":1,"children":[]},{"name":"test_fear_client_annotations_and_methods_match_runtime()","total_count":1,"children":[]},{"name":"test_fear_client_setup_start_and_restart_lifecycle()","total_count":1,"children":[]},{"name":"test_main_cleans_up_after_startup_error_and_unload_failure()","total_count":1,"children":[]},{"name":"test_main_shutdown_is_idempotent_and_calls_unload_all_async()","total_count":1,"children":[]},{"name":"test_scheduled_restart_restarts_clients_after_module_load_failure()","total_count":1,"children":[]}]}]}]};
+
+    function transformData(jsonData) {
+        // Helper function to recursively build the children structure
+        function processNode(node, parentL1StageName) {
+            let displayName = node.name;
+            // Append total_count if it exists and is not already in the name
+            if (node.total_count !== undefined) {
+                if (!/\(Total Count: \d+\)$/.test(displayName)) {
+                    displayName += ` (Total Count: ${node.total_count})`;
+                }
+            }
+
+            const newNode = { name: displayName };
+
+            if (parentL1StageName === "Root") {
+                 newNode.originalStageName = node.name;
+            } else {
+                newNode.originalStageName = parentL1StageName;
+            }
+
+            if (node.children && node.children.length > 0) {
+                const stageNameToPass = (parentL1StageName === "Root") ? node.name : parentL1StageName;
+                newNode.children = node.children.map(child => processNode(child, stageNameToPass));
+            }
+
+            return newNode;
+        }
+
+        let rootDisplayName = jsonData.name;
+        if (jsonData.total_count !== undefined && !/\(Total Count: \d+\)$/.test(rootDisplayName)) {
+            rootDisplayName += ` (Total Count: ${jsonData.total_count})`;
+        }
+
+        return {
+            name: rootDisplayName,
+            originalStageName: "Root",
+            children: (jsonData.children || []).map(child => processNode(child, "Root"))
+        };
+    }
+
+    const treeData = transformData(initialJsonData);
+
+    // Auto-populated phaseColors: every depth-1 child of the root gets
+    // a stable colour from a bigger palette so all top-level dirs are
+    // distinguishable.
+    const PALETTE = [
+      ["#3498DB","#2980B9","#AED6F1"], ["#2ECC71","#27AE60","#A9DFBF"],
+      ["#E74C3C","#C0392B","#F5B7B1"], ["#9B59B6","#8E44AD","#D7BDE2"],
+      ["#F39C12","#D68910","#FAD7A0"], ["#1ABC9C","#117864","#A2D9CE"],
+      ["#34495E","#1B2631","#ABB2B9"], ["#E67E22","#BA4A00","#F5CBA7"],
+      ["#16A085","#0E6655","#A2D9CE"], ["#D35400","#A04000","#EDBB99"],
+      ["#7F8C8D","#566573","#D5DBDB"], ["#C0392B","#7B241C","#F5B7B1"],
+      ["#2E86C1","#1B4F72","#A9CCE3"], ["#28B463","#196F3D","#A9DFBF"],
+      ["#AF7AC5","#6C3483","#D2B4DE"],
+    ];
+    const phaseColors = { "Root": { fill: "#4A4A4A", stroke: "#333333", collapsedFill: "#6C757D" },
+                          "Default": { fill: "#BDC3C7", stroke: "#95A5A6", collapsedFill: "#ECF0F1" } };
+    (initialJsonData.children || []).forEach((c, i) => {
+      const pal = PALETTE[i % PALETTE.length];
+      phaseColors[c.name] = { fill: pal[0], stroke: pal[1], collapsedFill: pal[2] };
+    });
+
+    const levelSpecificPalettes = {
+      0: { fill: "#4A4A4A", stroke: "#333333", collapsedFill: "#6C757D" },
+      2: { fill: "#6ab04c", stroke: "#508a38", collapsedFill: "#a3d391" },
+      3: { fill: "#f0932b", stroke: "#d0730f", collapsedFill: "#f6c07e" },
+      4: { fill: "#be2edd", stroke: "#a01cb3", collapsedFill: "#e08bf2" },
+      5: { fill: "#00a8ff", stroke: "#007ac1", collapsedFill: "#74d2ff" },
+      6: { fill: "#e55039", stroke: "#c23620", collapsedFill: "#f09a8d" },
+      default: { fill: "#747d8c", stroke: "#57606f", collapsedFill: "#a4b0be" }
+    };
+
+    const svgElement = d3.select("#tree-svg");
+    const initialSvgWidth = +svgElement.attr("width");
+    const initialSvgHeight = +svgElement.attr("height");
+    const margin = { top: 40, right: 120, bottom: 80, left: 450 };
+    let width = initialSvgWidth - margin.left - margin.right;
+    let height = initialSvgHeight - margin.top - margin.bottom;
+    const duration = 500;
+    let nodeCounter = 0;
+    const g = svgElement.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+    const treemap = d3.tree().nodeSize([40, 0]);
+    let rootNode = d3.hierarchy(treeData, d => d.children);
+    rootNode.x0 = 0;
+    rootNode.y0 = 0;
+
+    if (rootNode.children) {
+      rootNode.children.forEach(d_child => {
+        if (d_child.children) { collapseBranch(d_child); }
+      });
+    }
+    updateTree(rootNode);
+
+    function collapseBranch(d) { if (d.children) { d._children = d.children; d._children.forEach(collapseBranch); d.children = null; } }
+    function expandBranch(d) { if (d._children) { d.children = d._children; d._children = null; } if (d.children) { d.children.forEach(expandBranch); } }
+    window.expandAll = () => { expandBranch(rootNode); updateTree(rootNode); };
+    window.collapseAll = () => { if (rootNode.children) { rootNode.children.forEach(collapseBranch); } updateTree(rootNode); };
+    window.resetView = () => { if (rootNode.children) { rootNode.children.forEach(d_child => { if (d_child.children || d_child._children) { collapseBranch(d_child); } }); } if (rootNode._children && !rootNode.children) { rootNode.children = rootNode._children; rootNode._children = null; } updateTree(rootNode); };
+
+    function updateTree(source) {
+      const treeLayoutData = treemap(rootNode);
+      let nodes = treeLayoutData.descendants();
+      let links = treeLayoutData.descendants().slice(1);
+
+      let minX = 0;
+      let maxX = 0;
+      if (nodes.length > 0) {
+        minX = d3.min(nodes, d => d.x);
+        maxX = d3.max(nodes, d => d.x);
+      }
+
+      let neededHeight = Math.max(initialSvgHeight, maxX - minX + margin.top + margin.bottom + 100);
+      svgElement.transition().duration(duration / 2).attr("height", neededHeight);
+      g.transition().duration(duration / 2).attr("transform", `translate(${margin.left},${margin.top - minX + 40})`);
+
+      nodes.forEach(d => { d.y = d.depth * 400; }); // Adjust horizontal separation if needed
+
+      const node = g.selectAll('g.node').data(nodes, d => d.id || (d.id = ++nodeCounter));
+      const nodeEnter = node.enter().append('g')
+        .attr('class', d => "node" + (d.children || d._children ? " node--internal" : " node--leaf") + (d._children ? " _children" : ""))
+        .attr('transform', d => `translate(${source.y0},${source.x0})`)
+        .on('click', (event, d) => { if (d.children) { d._children = d.children; d.children = null; } else if (d._children) { d.children = d._children; d._children = null; } updateTree(d); })
+        .style('cursor', d => (d.children || d._children) ? 'pointer' : 'default');
+
+      nodeEnter.append('circle').attr('r', 1e-6);
+
+      nodeEnter.append('text')
+        .attr('dy', '.35em')
+        .attr('x', d => d.children || d._children ? -14 : 14)
+        .attr('text-anchor', d => d.children || d._children ? 'end' : 'start')
+        .style("fill-opacity", 1e-6)
+        .call(wrapText, 380);
+
+      const nodeUpdate = nodeEnter.merge(node);
+      nodeUpdate.transition().duration(duration)
+        .attr('transform', d => `translate(${d.y},${d.x})`)
+        .attr('class', d => "node" + (d.children ? " node--internal" : " node--leaf") + (d._children ? " node--internal _children" : ""));
+
+      nodeUpdate.select('circle').attr('r', 8.5)
+        .style('fill', d => {
+            let palette;
+            if (d.depth === 0) {
+                palette = levelSpecificPalettes[0];
+            } else if (d.depth === 1) {
+                palette = phaseColors[d.data.originalStageName] || phaseColors.Default;
+            } else {
+                palette = levelSpecificPalettes[d.depth] || levelSpecificPalettes.default;
+            }
+            if (d._children) return palette.collapsedFill;
+            if (d.children) return palette.fill;
+            return "#fff";
+        })
+        .style('stroke', d => {
+            let palette;
+            if (d.depth === 0) {
+                palette = levelSpecificPalettes[0];
+            } else if (d.depth === 1) {
+                palette = phaseColors[d.data.originalStageName] || phaseColors.Default;
+            } else {
+                palette = levelSpecificPalettes[d.depth] || levelSpecificPalettes.default;
+            }
+            return palette.stroke;
+        });
+      nodeUpdate.select('text').style("fill-opacity", 1).call(wrapText, 380);
+
+      const nodeExit = node.exit().transition().duration(duration).attr('transform', d => `translate(${source.y},${source.x})`).remove();
+      nodeExit.select('circle').attr('r', 1e-6);
+      nodeExit.select('text').style('fill-opacity', 1e-6);
+
+      const link = g.selectAll('path.link').data(links, d => d.id);
+      const linkEnter = link.enter().insert('path', "g").attr('class', 'link').attr('d', d => { const o = { x: source.x0, y: source.y0 }; return diagonal(o, o); });
+
+      linkEnter.merge(link).transition().duration(duration).attr('d', d => diagonal(d, d.parent))
+        .style('stroke', d => {
+            const sourceNode = d.parent;
+            if (!sourceNode) return phaseColors.Default.stroke;
+            const l1AncestorName = sourceNode.data.originalStageName;
+            const colorPalette = phaseColors[l1AncestorName] || phaseColors.Default;
+            return colorPalette.stroke;
+        });
+      link.exit().transition().duration(duration).attr('d', d => { const o = { x: source.x, y: source.y }; return diagonal(o, o); }).remove();
+      nodes.forEach(d => { d.x0 = d.x; d.y0 = d.y; });
+    }
+
+    function diagonal(s, d) { return `M ${s.y} ${s.x} C ${(s.y + d.y) / 2} ${s.x}, ${(s.y + d.y) / 2} ${d.x}, ${d.y} ${d.x}`; }
+
+    function wrapText(textElements, maxWidth) {
+        const textPartColors = {
+            name: '#343a40',
+            count: '#0056b3'
+        };
+        const countRegex = /(\s\(Total Count: \d+\))$/;
+
+        textElements.each(function () {
+            const textD3 = d3.select(this);
+            const originalNodeText = textD3.datum().data.name;
+            const x = parseFloat(textD3.attr("x") || 0);
+            const initialDy = textD3.attr("dy");
+            const textAnchor = textD3.attr("text-anchor");
+            const lineHeight = 1.1;
+
+            textD3.text(null);
+
+            let namePart = originalNodeText;
+            let countPartText = "";
+
+            const countMatch = originalNodeText.match(countRegex);
+            if (countMatch && originalNodeText.endsWith(countMatch[0])) {
+                namePart = originalNodeText.substring(0, originalNodeText.length - countMatch[0].length).trim();
+                countPartText = countMatch[0].trim();
+            }
+
+            const tokens = [];
+            namePart.split(/\s+/).filter(Boolean).forEach(word => {
+                tokens.push({ text: word, type: 'name' });
+            });
+            if (countPartText) {
+                tokens.push({ text: countPartText, type: 'count' });
+            }
+
+            if (tokens.length === 0 && originalNodeText) {
+                tokens.push({ text: originalNodeText, type: 'name' });
+            }
+
+            let currentTspan = textD3.append("tspan").attr("x", x).attr("dy", initialDy);
+            if (textAnchor === "end") currentTspan.attr("text-anchor", "end");
+
+            let lineTokens = [];
+
+            for (let i = 0; i < tokens.length; i++) {
+                const tokenObj = tokens[i];
+
+                lineTokens.push(tokenObj);
+                currentTspan.text(lineTokens.map(t => t.text).join(" "));
+
+                if (currentTspan.node().getComputedTextLength() > maxWidth && lineTokens.length > 1) {
+                    lineTokens.pop();
+
+                    currentTspan.text(null);
+                    lineTokens.forEach((prevToken, idx) => {
+                        currentTspan.append("tspan")
+                            .text((idx > 0 ? " " : "") + prevToken.text)
+                            .style("fill", textPartColors[prevToken.type] || textPartColors.name)
+                            .style("font-weight", prevToken.type === 'count' ? "bold" : "normal");
+                    });
+
+                    lineTokens = [tokenObj];
+                    currentTspan = textD3.append("tspan").attr("x", x).attr("dy", lineHeight + "em");
+                    if (textAnchor === "end") currentTspan.attr("text-anchor", "end");
+                }
+            }
+
+            currentTspan.text(null);
+            lineTokens.forEach((token, idx) => {
+                currentTspan.append("tspan")
+                    .text((idx > 0 ? " " : "") + token.text)
+                    .style("fill", textPartColors[token.type] || textPartColors.name)
+                    .style("font-weight", token.type === 'count' ? "bold" : "normal");
+            });
+
+            if (textD3.selectAll("tspan > tspan").empty() && textD3.select("tspan").text().length === 0 && originalNodeText) {
+                let t = textD3.select("tspan");
+                let displayText = originalNodeText;
+                t.text(displayText).style("fill", textPartColors.name);
+                if (t.node() && t.node().getComputedTextLength() > maxWidth && displayText.length > 20) {
+                    let estimatedChars = Math.floor(maxWidth / (t.node().getComputedTextLength()/displayText.length) );
+                    displayText = displayText.substring(0, Math.max(0, estimatedChars - 3)) + "...";
+                    t.text(displayText);
+                }
+            }
+        });
+    }
+  </script>
+</body>
+</html>

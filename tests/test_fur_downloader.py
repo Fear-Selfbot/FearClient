@@ -46,7 +46,6 @@ def test_rejects_nonstandard_port() -> None:
         _validate_public_https_url("https://example.com:8443/module.zip")
 
 
-
 def test_connection_rejects_private_dns_at_connect_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

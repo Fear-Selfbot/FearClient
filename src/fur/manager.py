@@ -60,7 +60,11 @@ class ModuleManager(ModuleManagerInterface):
             archive=self.archive,
         )
 
-        self._lock = asyncio.Lock()
+        self._module_locks: dict[str, asyncio.Lock] = {}
+        self._registry_lock = asyncio.Lock()
+
+    def _module_lock(self, module_id: str) -> asyncio.Lock:
+        return self._module_locks.setdefault(module_id, asyncio.Lock())
 
     # ---------------------------------------------------------
     # Registry
@@ -71,8 +75,9 @@ class ModuleManager(ModuleManagerInterface):
         await self.registry.fetch()
 
     async def _ensure_registry(self) -> None:
-        if self.registry.registry is None:
-            await self.refresh()
+        async with self._registry_lock:
+            if self.registry.registry is None:
+                await self.refresh()
 
     def list_packages(self) -> list[Package]:
         """Return all available package versions."""
@@ -248,7 +253,7 @@ class ModuleManager(ModuleManagerInterface):
         progress: ProgressCallback | None = None,
     ) -> str:
         """Install a module version or switch an installed module to another version."""
-        async with self._lock:
+        async with self._module_lock(module_id):
             await self._ensure_registry()
 
             package = self.get_package(module_id, version)
@@ -295,8 +300,8 @@ class ModuleManager(ModuleManagerInterface):
         progress: ProgressCallback | None = None,
     ) -> Package:
         """Install a local ZIP archive after validating its manifest and contents."""
-        async with self._lock:
-            package = await asyncio.to_thread(self.archive.inspect, archive_path)
+        package = await asyncio.to_thread(self.archive.inspect, archive_path)
+        async with self._module_lock(package.id):
             await self._install_downloaded_package(
                 package,
                 archive_path,
@@ -311,27 +316,27 @@ class ModuleManager(ModuleManagerInterface):
         progress: ProgressCallback | None = None,
     ) -> Package:
         """Download and install a direct ZIP URL using the normal FUR transaction."""
-        async with self._lock:
-            with tempfile.TemporaryDirectory(
-                prefix="fur-url-",
-                dir=self.storage.fur_dir,
-            ) as temporary_dir:
-                archive_path = Path(temporary_dir) / "module.zip"
+        with tempfile.TemporaryDirectory(
+            prefix="fur-url-",
+            dir=self.storage.fur_dir,
+        ) as temporary_dir:
+            archive_path = Path(temporary_dir) / "module.zip"
 
-                await self._report_progress(
-                    progress,
-                    "Скачивание архива и проверка SHA256",
-                )
-                await self.downloader.download_url(
-                    url,
-                    archive_path,
-                    sha256=sha256,
-                )
+            await self._report_progress(
+                progress,
+                "Скачивание архива и проверка SHA256",
+            )
+            await self.downloader.download_url(
+                url,
+                archive_path,
+                sha256=sha256,
+            )
 
-                package = await asyncio.to_thread(
-                    self.archive.inspect,
-                    archive_path,
-                )
+            package = await asyncio.to_thread(
+                self.archive.inspect,
+                archive_path,
+            )
+            async with self._module_lock(package.id):
                 await self._install_downloaded_package(
                     package,
                     archive_path,
@@ -345,7 +350,7 @@ class ModuleManager(ModuleManagerInterface):
 
     async def update(self, module_id: str) -> str:
         """Update an installed module to the latest version."""
-        async with self._lock:
+        async with self._module_lock(module_id):
             await self._ensure_registry()
 
             previous_version = self.storage.get_installed_version(module_id)
@@ -417,7 +422,7 @@ class ModuleManager(ModuleManagerInterface):
 
     async def remove(self, module_id: str) -> None:
         """Remove an installed module and all its versions."""
-        async with self._lock:
+        async with self._module_lock(module_id):
             if not self.storage.is_installed(module_id):
                 raise ModuleNotInstalledError(f"Module is not installed: {module_id}")
 

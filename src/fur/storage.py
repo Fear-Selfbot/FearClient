@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import shutil
 import tempfile
 import threading
@@ -14,11 +13,9 @@ from fearModule.fur.storage import ModuleStorage as ModuleStorageInterface
 
 from .archive import ModuleManifest
 from .exceptions import ModuleTransactionError
+from .validation import is_valid_module_id, is_valid_version
 
 log = logging.getLogger(__name__)
-
-_MODULE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 STATE_SCHEMA_VERSION = 1
 
@@ -238,7 +235,7 @@ class ModuleStorage(ModuleStorageInterface):
                 for path in module_root.iterdir()
                 if path.is_dir()
                 and not path.is_symlink()
-                and _VERSION_PATTERN.fullmatch(path.name)
+                and is_valid_version(path.name)
             ]
 
             return sorted(
@@ -339,7 +336,7 @@ class ModuleStorage(ModuleStorageInterface):
                 not isinstance(entry, dict)
                 or set(entry) != {"version"}
                 or not isinstance(entry["version"], str)
-                or not _VERSION_PATTERN.fullmatch(entry["version"])
+                or not is_valid_version(entry["version"])
             ):
                 raise ModuleTransactionError(f"Invalid installation entry: {module_id}")
 
@@ -394,12 +391,12 @@ class ModuleStorage(ModuleStorageInterface):
 
     @staticmethod
     def _validate_module_id(module_id: str) -> None:
-        if not _MODULE_ID_PATTERN.fullmatch(module_id):
+        if not is_valid_module_id(module_id):
             raise ValueError(f"Invalid module ID: {module_id}")
 
     @staticmethod
     def _validate_version(version: str) -> None:
-        if not _VERSION_PATTERN.fullmatch(version):
+        if not is_valid_version(version):
             raise ValueError(f"Invalid module version: {version}")
 
     @staticmethod

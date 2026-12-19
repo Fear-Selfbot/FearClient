@@ -126,7 +126,14 @@ def test_uv_install_plan_skips_runtime_provided_distributions(
         if value == "--no-install-package"
     }
 
-    assert skipped == {"fearmodule", "kurigram", "packaging", "pydantic", "sqlalchemy"}
+    assert skipped == {
+        "aiosqlite",
+        "fearmodule",
+        "kurigram",
+        "packaging",
+        "pydantic",
+        "sqlalchemy",
+    }
 
 
 def test_runtime_requirements_reject_different_locked_sdk_version(

@@ -63,7 +63,7 @@ async def test_help_and_reload_handlers() -> None:
         from_user=SimpleNamespace(id=999),
         edit=AsyncMock(),
         edit_text=AsyncMock(return_value="edited-reload"),
-        answer=AsyncMock(),
+        reply=AsyncMock(return_value=_ns(edit=AsyncMock())),
     )
     await help.help_handler(user_client, msg)
     rendered = msg.edit.call_args.args[0]
@@ -75,10 +75,10 @@ async def test_help_and_reload_handlers() -> None:
     assert msg.edit.call_args.args[0] == "Команды отсутствуют."
 
     await help.help_handler_bot(user_client, msg)
-    assert "/b — Bot" in msg.answer.call_args.args[0]
+    assert "/b — Bot" in msg.reply.call_args.args[0]
 
     await help.help_handler_bot(empty_client, msg)
-    assert msg.answer.call_args.args[0] == "Команды отсутствуют."
+    assert msg.reply.call_args.args[0] == "Команды отсутствуют."
 
     await reload.reload_handler(user_client, msg)
     assert user_client.fear.restart_message == "edited-reload"
@@ -164,7 +164,7 @@ async def test_fur_install_install_url_remove_and_update_handlers() -> None:
     client = _ns(fear=fear)
 
     # .fins invalid usage + @latest + ModuleInstallError + bot success
-    msg_bad = _ns(command=["fins"], edit=AsyncMock(), reply_text=AsyncMock())
+    msg_bad = _ns(command=["fins"], edit=AsyncMock(), reply=AsyncMock())
     await install.install_handler(client, msg_bad)
     assert "Использование:" in msg_bad.edit.call_args.args[0]
 
@@ -175,14 +175,15 @@ async def test_fur_install_install_url_remove_and_update_handlers() -> None:
     status_bot = _ns(edit=AsyncMock(return_value="bot-edited"))
     msg_bot = _ns(
         command=["fins", "demo@latest"],
-        reply_text=AsyncMock(return_value=status_bot),
+        reply=AsyncMock(return_value=status_bot),
     )
     await install.install_bot_handler(client, msg_bot)
     assert manager.install.call_args is not None
     assert manager.install.call_args.args == ("demo",)
     assert manager.install.call_args.kwargs["version"] is None
     assert callable(manager.install.call_args.kwargs["progress"])
-    assert fear.restart_message == "bot-edited"
+    assert fear.restart_message is status_bot
+    status_bot.edit.assert_awaited()
 
     manager.install = AsyncMock(side_effect=ModuleInstallError("fail"))
     msg_err = _ns(command=["fins", "demo@1.0.0"], edit=AsyncMock())
@@ -225,9 +226,10 @@ async def test_fur_install_install_url_remove_and_update_handlers() -> None:
     assert "Не удалось удалить" in r_err.edit.call_args.args[0]
 
     manager.remove = AsyncMock()
-    r_bot = _ns(command=["frem", "x"], reply_text=AsyncMock(return_value="bot-rm"))
+    bot_status = _ns(edit=AsyncMock())
+    r_bot = _ns(command=["frem", "x"], reply=AsyncMock(return_value=bot_status))
     await remove.remove_bot_handler(client, r_bot)
-    assert fear.restart_message == "bot-rm"
+    assert fear.restart_message is bot_status
 
     # .fupd usage + refresh err + empty + mixed outcomes (updated/unchanged/error)
     await update.update_handler(
@@ -253,10 +255,10 @@ async def test_fur_install_install_url_remove_and_update_handlers() -> None:
     manager.update = AsyncMock(side_effect=ModuleNotInstalledError("gone"))
     up_bot_fail = _ns(
         command=["fupd", "missing"],
-        reply_text=AsyncMock(return_value=None),
+        reply=AsyncMock(return_value=None),
     )
     await update.update_bot_handler(client, up_bot_fail)
-    up_bot_fail.reply_text.assert_awaited()
+    up_bot_fail.reply.assert_awaited()
 
 
 async def test_fur_upload_and_list_handlers(tmp_path: Path) -> None:
@@ -386,16 +388,20 @@ async def test_fur_upload_and_list_handlers(tmp_path: Path) -> None:
     )
 
     await fur_list.list_handler(user_client, _ns(edit=AsyncMock()))
-    await fur_list.list_bot_handler(
-        bot_client,
-        _ns(reply_text=AsyncMock(return_value=_ns(edit=AsyncMock()))),
-    )
+    bot_status = _ns(edit=AsyncMock())
+    bot_list_message = _ns(reply=AsyncMock(return_value=bot_status))
+    await fur_list.list_bot_handler(bot_client, bot_list_message)
+    bot_list_message.reply.assert_awaited_once()
+    assert bot_status.edit.await_count == 2
 
-    list_manager.refresh = AsyncMock(side_effect=ModuleInstallError("offline"))
-    l_err = _ns(edit=AsyncMock(), reply_text=AsyncMock())
+    list_manager.registry.fetch = AsyncMock(side_effect=ModuleInstallError("offline"))
+    bot_error_status = _ns(edit=AsyncMock())
+    l_err = _ns(edit=AsyncMock(), reply=AsyncMock(return_value=bot_error_status))
     await fur_list.list_handler(user_client, l_err)
     await fur_list.list_bot_handler(bot_client, l_err)
     assert "Не удалось получить реестр" in l_err.edit.call_args.args[0]
+    l_err.reply.assert_awaited_once()
+    assert "Не удалось получить реестр" in bot_error_status.edit.call_args.args[-1]
 
     # Callback permission denied + invalid data + module selection + back + version click
     cb_denied = _ns(
@@ -446,7 +452,7 @@ async def test_fur_upload_and_list_handlers(tmp_path: Path) -> None:
             answer=AsyncMock(),
         ),
     )
-    list_manager.registry.fetch.assert_awaited_once()
+    list_manager.registry.fetch.assert_awaited()
 
     await fur_list.list_callback(
         user_client,

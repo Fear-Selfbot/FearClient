@@ -10,6 +10,7 @@ modules/system/monitoring/ Host/process metric collectors, formatting, and repor
 src/client/             User and companion bot clients
 src/loader/             Loader orchestration, import management, handler registration
 src/fur/                FUR registry, download, archive, dependencies, storage, transactions
+src/database.py         Per-module asynchronous SQLite runtime
 .data/                  Local sessions and runtime state
 ```
 
@@ -24,9 +25,15 @@ Both clients reference their parent FearClient through `.fear`. The SDK exposes 
 
 ## Module Loading
 
-The loader handles built-in modules and FUR modules. For each imported entrypoint, it finds concrete classes derived from `Module`, instantiates them, and calls synchronous `on_load()`. Commands added through `self.add_commands()` populate user, bot, and secretary handler collections.
+The loader handles built-in modules and FUR modules. For each imported entrypoint, it finds concrete classes derived from `Module`, instantiates them, and calls synchronous `on_load()` for registration. It then initializes declared module databases and runs `on_load_async()` before clients start.
 
-On reload, the loader creates fresh import namespaces, removes old handlers, loads new instances, and attempts to restore the previous handlers if registration fails. `on_unload()` is called for replaced instances.
+On reload, clients stop, old async unload hooks and tracked tasks are drained, and the loader creates fresh import namespaces and registers replacements. If replacement loading or database initialization fails, it best-effort recreates the previous module generation and restarts the clients. Rollback cannot undo arbitrary external side effects from module hooks.
+
+## Module Databases
+
+Modules may set `database_models` to their own SQLAlchemy `DeclarativeBase` subclass. FearClient creates `.data/databases/<module_id>.sqlite3`, injects a module-scoped `ModuleDatabase` session factory, and creates the declared tables before async load hooks run. Do not access `Module.db` from synchronous `on_load()`.
+
+Foreign keys are enabled and SQLite's busy timeout is five seconds. A per-file schema version and metadata fingerprint reject schema changes without a migration. No migration framework is currently supported. Database files are preserved when a module is updated or removed; back them up through the persistent `.data` volume.
 
 ## FUR Installation
 
@@ -36,7 +43,7 @@ The active version map is stored in `.data/fur/installed.json`. Module files and
 
 ## Dependency Isolation
 
-Each module version has a separate environment for module-specific dependencies. FearClient-provided runtime packages, including the FearModule SDK, Kurigram, SQLAlchemy 2.1.x, and packaging, are not installed again in each module environment. Their installed dependency chain is shared from the FearClient environment. If a module requires a runtime package that the running FearClient build does not provide, installation is rejected instead of installing a private copy.
+Each module version has a separate environment for module-specific dependencies. FearClient-provided runtime packages, including the FearModule SDK, Kurigram, SQLAlchemy 2.1.x, aiosqlite, and packaging, are not installed again in each module environment. Their installed dependency chain is shared from the FearClient environment. If a module requires a runtime package that the running FearClient build does not provide, installation is rejected instead of installing a private copy.
 
 The dependency manager checks direct module requirements for runtime-provided distributions against FearClient's installed versions, and rejects lockfiles that resolve any package in the runtime dependency chain to a different runtime version. It asks uv not to install runtime-owned distributions into module environments. The loader appends module environment paths after the existing runtime paths, so older environments containing duplicate packages cannot shadow FearClient's copies. This is import precedence, not an OS-level security boundary.
 
@@ -60,6 +67,7 @@ The production Compose deployment runs FearClient as an unprivileged user in a r
 - Runtime configuration is loaded from `.env` through Pydantic Settings.
 - `.data/sessions` stores Telegram session data.
 - `.data/fur/installed.json` stores active FUR versions.
+- `.data/databases/<module_id>.sqlite3` stores persistent module data.
 - Installed FUR module code lives under `modules/fur/<id>/<version>`.
 - Per-version dependency environments live under `.data/module-deps/<id>/<version>`.
 

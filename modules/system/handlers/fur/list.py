@@ -1,14 +1,9 @@
 import asyncio
 
-from fearModule import ClientType, Command, FearBot, Module
+from fearModule import Command, FearBot, Module, safe_edit
 from fearModule.fur.manager import ModuleManager
 from pyrogram import Client, filters
 from pyrogram.enums import ParseMode
-from pyrogram.handlers import (
-    BusinessMessageHandler,
-    CallbackQueryHandler,
-    MessageHandler,
-)
 from pyrogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -16,13 +11,19 @@ from pyrogram.types import (
     Message,
 )
 
-from src.client.filters import owner_only_filter
 from src.fur.exceptions import ModuleInstallError
+
+from ..responses import respond
 
 
 def _version_key(version: str) -> tuple[int, int, int]:
     major, minor, patch = version.split(".")
     return int(major), int(minor), int(patch)
+
+
+command = Command.secretary("flist", "List modules available in FUR")
+bot_command = Command.bot("flist", "List modules available in FUR")
+_CALLBACK_FILTER = filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
 
 
 def _modules_keyboard(manager: ModuleManager) -> InlineKeyboardMarkup:
@@ -41,10 +42,15 @@ async def _show_modules(
     fetch_registry: bool = True,
 ) -> None:
     if fetch_registry:
-        installed, _ = await asyncio.gather(
-            asyncio.to_thread(manager.installed),
-            manager.registry.fetch(),
-        )
+        await safe_edit(message, "⏳ Загружаю каталог FUR...")
+        try:
+            installed, _ = await asyncio.gather(
+                asyncio.to_thread(manager.installed),
+                manager.registry.fetch(),
+            )
+        except ModuleInstallError as exc:
+            await safe_edit(message, f"Не удалось получить реестр FUR:\n{exc}")
+            return
     else:
         installed = await asyncio.to_thread(manager.installed)
 
@@ -104,26 +110,18 @@ async def _show_versions(
     await callback.answer()
 
 
+@command.on_business_message(owner_only=True)
 async def list_handler(client: Client, message: Message) -> None:
     manager = Module.castUser(client).fear.module_manager
-    try:
-        await manager.refresh()
-    except ModuleInstallError as exc:
-        await message.edit(f"Не удалось получить реестр FUR:\n{exc}")
-        return
-    await _show_modules(message, manager, fetch_registry=False)
+    await _show_modules(message, manager)
 
 
+@bot_command.on_message(owner_only=True)
 async def list_bot_handler(client: Client, message: Message) -> None:
     manager = Module.castBot(client).fear.module_manager
-    try:
-        await manager.refresh()
-    except ModuleInstallError as exc:
-        await message.reply_text(f"Не удалось получить реестр FUR:\n{exc}")
-        return
-    status = await message.reply_text("Загружаю каталог FUR...")
+    status = await respond(message, "⏳ Загружаю каталог FUR...", is_bot=True)
     if status:
-        await _show_modules(status, manager, fetch_registry=False)
+        await _show_modules(status, manager)
 
 
 async def _list_callback(
@@ -191,42 +189,11 @@ async def _list_callback(
     await _show_versions(callback, manager, data)
 
 
+@command.on_callback(_CALLBACK_FILTER, owner_only=True)
 async def list_callback(client: Client, callback: CallbackQuery) -> None:
     await _list_callback(client, callback)
 
 
+@bot_command.on_callback(_CALLBACK_FILTER, owner_only=True)
 async def list_bot_callback(client: Client, callback: CallbackQuery) -> None:
     await _list_callback(client, callback)
-
-
-def _owner_filter():
-    return owner_only_filter()
-
-
-def command() -> Command:
-    _command = Command(
-        "flist", ".", "List modules available in FUR", ClientType.SECRETARY
-    )
-    _command.add_handler(
-        BusinessMessageHandler(list_handler, _command.filter & _owner_filter())
-    )
-    _command.add_handler(
-        CallbackQueryHandler(
-            list_callback,
-            filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$")
-            & _owner_filter(),
-        )
-    )
-    return _command
-
-
-bot_command = Command("flist", "/", "List modules available in FUR", ClientType.BOT)
-bot_command.add_handler(
-    MessageHandler(list_bot_handler, bot_command.filter & _owner_filter())
-)
-bot_command.add_handler(
-    CallbackQueryHandler(
-        list_bot_callback,
-        filters.regex(r"^(?:[a-z0-9-]{1,64}|v:[0-9.]+|v:latest|b)$") & _owner_filter(),
-    )
-)
