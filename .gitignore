@@ -20,6 +20,7 @@ wheels/
 .data/
 .accounts/
 docker-compose.override.yml
+graphify-out/
 
 # Test files
 
